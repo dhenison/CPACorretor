@@ -8,10 +8,11 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import APP_NAME, APP_VERSION, STATIC_DIR
 from .database import init_db
-from .routers import account, classes, exams, graded, omr, students, system
 
 
 def create_app() -> FastAPI:
+    from .routers import account, classes, exams, graded, omr, students, system
+
     init_db()
     app = FastAPI(title=APP_NAME, version=APP_VERSION, docs_url="/api/docs", redoc_url=None)
     # O app Android acessa por IP local; o painel é servido pelo próprio servidor.
@@ -58,4 +59,47 @@ def create_app() -> FastAPI:
     return app
 
 
-app = create_app()
+
+def _setup_error_app(message: str) -> FastAPI:
+    """Na Vercel, mostra o motivo em vez de um erro 500 genérico (sem expor segredos)."""
+    from fastapi.responses import HTMLResponse, JSONResponse
+
+    fallback = FastAPI(title=APP_NAME)
+    page = ("<!doctype html><meta charset='utf-8'><title>CPA Gabarito</title>"
+            "<body style='font-family:sans-serif;max-width:640px;margin:60px auto;padding:0 16px'>"
+            "<h2>CPA Gabarito: configuração pendente</h2><p>" + message + "</p></body>")
+
+    @fallback.get("/api/{path:path}")
+    def _api(path: str):
+        return JSONResponse({"detail": message}, status_code=503)
+
+    @fallback.get("/{path:path}", response_class=HTMLResponse)
+    def _page(path: str):
+        return HTMLResponse(page, status_code=503)
+
+    return fallback
+
+
+def _build() -> FastAPI:
+    import html
+    import os
+
+    from .config import CLOUD, SIGNUP_CODE, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL
+    if os.environ.get("VERCEL"):
+        missing = [name for name, value in (
+            ("CPA_DATABASE_URL", CLOUD), ("SUPABASE_URL", SUPABASE_URL),
+            ("SUPABASE_ANON_KEY", SUPABASE_ANON_KEY), ("SUPABASE_SERVICE_ROLE_KEY", SUPABASE_SERVICE_ROLE_KEY),
+            ("CPA_SIGNUP_CODE", SIGNUP_CODE)) if not value]
+        if missing:
+            return _setup_error_app(
+                "Faltam variáveis de ambiente na Vercel: <b>" + ", ".join(missing) + "</b>. "
+                "Cadastre em Settings → Environment Variables e faça um novo Deploy (Redeploy).")
+    try:
+        return create_app()
+    except Exception as exc:  # pragma: no cover - só para diagnóstico na nuvem
+        if not os.environ.get("VERCEL"):
+            raise
+        return _setup_error_app("Erro ao iniciar: " + html.escape(f"{type(exc).__name__}: {exc}"))
+
+
+app = _build()
