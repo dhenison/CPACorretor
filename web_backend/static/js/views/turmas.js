@@ -75,18 +75,19 @@ export async function render(view, { navigate }) {
   };
 
   const card = (c) => h("article", { class: "card class-card" },
-    h("span", { class: "badge badge--orange" }, c.segment),
+    h("div", { class: "class-card__top" },
+      h("span", { class: "badge badge--orange" }, c.segment),
+      session.canManage ? h("div", { class: "class-card__tools" },
+        button("", { variant: "ghost", size: "sm", icon: "edit", title: "Editar turma", onclick: () => editClass(c) }),
+        button("", { variant: "danger", size: "sm", icon: "trash", title: "Excluir turma", onclick: () => removeClass(c) }),
+      ) : null),
     h("h3", { class: "class-card__name" }, c.name),
     h("div", { class: "class-card__meta" },
       h("span", { class: "badge badge--green" }, `${c.student_count} aluno${c.student_count === 1 ? "" : "s"}`),
       h("span", { class: "badge" }, `${c.exam_count} avaliaç${c.exam_count === 1 ? "ão" : "ões"}`)),
     h("div", { class: "class-card__actions" },
       button("Alunos", { variant: "ghost", size: "sm", icon: "students", onclick: () => navigate("alunos", c.id) }),
-      button("Gabarito", { variant: "ghost", size: "sm", icon: "key", onclick: () => navigate("gabarito", "nova", c.id) }),
-      session.canManage ? [
-        button("", { variant: "ghost", size: "sm", icon: "edit", title: "Editar turma", onclick: () => editClass(c) }),
-        button("", { variant: "danger", size: "sm", icon: "trash", title: "Excluir turma", onclick: () => removeClass(c) }),
-      ] : null));
+      button("Gabarito", { variant: "ghost", size: "sm", icon: "key", onclick: () => navigate("gabarito", "nova", c.id) })));
 
   const sections = SEGMENTS.map((segment) => {
     const list = classes.filter((c) => c.segment === segment);
