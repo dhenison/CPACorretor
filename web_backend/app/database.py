@@ -83,6 +83,21 @@ CREATE TABLE IF NOT EXISTS graded_exams (
     UNIQUE (exam_id, student_id)
 );
 
+-- Provas montadas no editor (menu Provas): cabeçalho fixo do CPA + conteúdo em HTML.
+CREATE TABLE IF NOT EXISTS provas (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    title         TEXT    NOT NULL DEFAULT '',
+    teacher_name  TEXT    NOT NULL DEFAULT '',
+    class_label   TEXT    NOT NULL DEFAULT '',
+    subject       TEXT    NOT NULL DEFAULT '',
+    test_date     TEXT,
+    total_value   TEXT    NOT NULL DEFAULT '',
+    columns       INTEGER NOT NULL DEFAULT 1 CHECK (columns IN (1, 2)),
+    content_html  TEXT    NOT NULL DEFAULT '',
+    created_at    TEXT    NOT NULL,
+    updated_at    TEXT    NOT NULL
+);
+
 -- Nota das questões subjetivas (lançada pelo professor; não vai para o cartão-resposta).
 CREATE TABLE IF NOT EXISTS subjective_scores (
     exam_id     INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
@@ -161,7 +176,7 @@ def one(cur: sqlite3.Cursor) -> dict | None:
 # Cada requisição roda como o professor logado (role ``authenticated`` + claims do token),
 # então as regras de segurança (RLS) do schema cpa valem também para o servidor.
 # =====================================================================
-_TABLES_WITH_ID = ("classes", "students", "exams", "exam_questions", "graded_exams")
+_TABLES_WITH_ID = ("classes", "students", "exams", "exam_questions", "graded_exams", "provas")
 _INSERT_RE = re.compile(r"^\s*INSERT\s+(OR\s+IGNORE\s+)?INTO\s+(\w+)", re.IGNORECASE)
 _NOCASE_RE = re.compile(r"([\w.]+)\s+COLLATE\s+NOCASE", re.IGNORECASE)
 

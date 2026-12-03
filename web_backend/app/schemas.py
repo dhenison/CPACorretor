@@ -60,3 +60,14 @@ class PinIn(BaseModel):
 
 class SubjectiveIn(BaseModel):
     score: str | float | None = None     # None/vazio = apagar a nota subjetiva
+
+
+class ProvaIn(BaseModel):
+    """Prova montada no editor: campos do cabeçalho + conteúdo (HTML limpo no servidor)."""
+    teacher_name: str = Field(default="", max_length=80)
+    class_label: str = Field(default="", max_length=80)
+    subject: str = Field(default="", max_length=60)
+    test_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    total_value: str = Field(default="", max_length=12)
+    columns: Literal[1, 2] = 1
+    content_html: str = Field(default="", max_length=20_000_000)

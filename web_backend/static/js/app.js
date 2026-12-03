@@ -6,6 +6,7 @@ import * as alunos from "./views/alunos.js";
 import * as gabarito from "./views/gabarito.js";
 import * as correcao from "./views/correcao.js";
 import * as corrigidas from "./views/corrigidas.js";
+import * as provas from "./views/provas.js";
 
 const ROUTES = {
   inicio: { title: "Início", icon: "home", view: inicio, tab: false },
@@ -14,6 +15,7 @@ const ROUTES = {
   gabarito: { title: "Cadastrar Gabarito & Imprimir Cartões", short: "Gabarito", icon: "key", view: gabarito },
   correcao: { title: "Correção de Prova", short: "Corrigir", icon: "scan", view: correcao },
   corrigidas: { title: "Provas Corrigidas", short: "Corrigidas", icon: "graded", view: corrigidas },
+  provas: { title: "Provas", short: "Provas", icon: "doc", view: provas },
 };
 
 const $ = (id) => document.getElementById(id);

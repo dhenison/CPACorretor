@@ -162,6 +162,14 @@ def test_full_cloud_flow(client):
     for kind in ("xlsx", "pdf"):
         assert client.get(f"/api/graded/exams/{exam['id']}/report.{kind}", headers=maria).status_code == 200
     assert client.get("/api/stats", headers=maria).json()["graded"] == 1
+    # Provas do editor: cada professor só vê as suas
+    prova = client.post("/api/provas", headers=maria, json={"subject": "Física", "class_label": "9º Ano",
+                                                            "content_html": "<p>Questão</p>"})
+    assert prova.status_code == 201
+    assert len(client.get("/api/provas", headers=maria).json()) == 1
+    assert client.get("/api/provas", headers=joao).json() == []
+    assert client.get(f"/api/provas/{prova.json()['id']}", headers=joao).status_code == 404
+    assert client.delete(f"/api/provas/{prova.json()['id']}", headers=joao).status_code == 404
     pkg = client.get("/api/sync/package", headers=maria).json()
     assert [e["id"] for e in pkg["exams"]] == [exam["id"]] and len(pkg["exams"][0]["questions"]) == 10
 

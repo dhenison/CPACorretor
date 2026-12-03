@@ -1,0 +1,591 @@
+// Menu Provas — monta a prova no sistema: cabeçalho fixo do CPA, editor estilo Word,
+// 1 ou 2 colunas, questões objetivas/subjetivas, imagens, exportação .docx e PDF.
+import {
+  api, brDate, busy, button, clear, confirmDialog, emptyState, field, h, handleError, icon, openModal, session, toast,
+} from "../core.js";
+
+const SUBJECTS = ["Língua Portuguesa", "Matemática", "Ciências", "História", "Geografia", "Língua Inglesa", "Arte",
+  "Educação Física", "Ensino Religioso", "Biologia", "Física", "Química", "Filosofia", "Sociologia", "Redação"];
+const LETTERS = ["a", "b", "c", "d", "e"];
+const SCHOOL = {
+  name: "COLÉGIO PROFESSOR AFONSO",
+  direction: "Direção: Jorge Afonso",
+  coordination: "Coordenação: Suelma Karlene e Ismaene Reis",
+  city: "Tucumã – PA",
+};
+
+// ------------------------------------------------------------------ limpeza do HTML
+const ALLOWED_TAGS = new Set(["P", "DIV", "BR", "B", "STRONG", "I", "EM", "U", "SUB", "SUP", "FONT", "SPAN",
+  "UL", "OL", "LI", "H1", "H2", "H3", "BLOCKQUOTE", "IMG", "TABLE", "THEAD", "TBODY", "TR", "TD", "TH"]);
+const DROP_TAGS = new Set(["SCRIPT", "STYLE", "HEAD", "TITLE", "META", "LINK", "IFRAME", "OBJECT", "EMBED", "SVG",
+  "MATH", "TEMPLATE", "NOSCRIPT", "BUTTON", "INPUT", "SELECT", "TEXTAREA", "FORM"]);
+const ALLOWED_CLASSES = new Set(["align-left", "align-center", "align-right", "align-justify", "img-w25", "img-w50",
+  "img-w75", "img-w100", "q", "q-num", "alt", "answer-line", "page-break", "doc-table"]);
+const DATA_IMG = /^data:image\/(png|jpe?g|gif|webp|bmp);base64,/i;
+
+/** Converte HTML (salvo ou colado) num fragmento seguro, só com as tags/classes do editor. */
+function sanitize(html) {
+  const doc = new DOMParser().parseFromString(`<body>${html || ""}</body>`, "text/html");
+  const out = document.createDocumentFragment();
+  const walk = (src, dst) => {
+    for (const node of [...src.childNodes]) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        dst.append(document.createTextNode(node.textContent));
+        continue;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      const tag = node.tagName.toUpperCase();
+      if (DROP_TAGS.has(tag)) continue;
+      if (!ALLOWED_TAGS.has(tag)) { walk(node, dst); continue; }
+      if (tag === "IMG") {
+        const src2 = node.getAttribute("src") || "";
+        if (!DATA_IMG.test(src2)) continue;
+        const img = document.createElement("img");
+        img.src = src2;
+        img.alt = "";
+        copyClasses(node, img, "img-w50");
+        dst.append(img);
+        continue;
+      }
+      const el = document.createElement(tag.toLowerCase());
+      copyClasses(node, el);
+      if (tag === "FONT" && /^[1-7]$/.test(node.getAttribute("size") || "")) el.setAttribute("size", node.getAttribute("size"));
+      if ((tag === "TD" || tag === "TH")) {
+        for (const a of ["colspan", "rowspan"]) if (/^\d+$/.test(node.getAttribute(a) || "")) el.setAttribute(a, node.getAttribute(a));
+      }
+      if (el.classList.contains("page-break")) el.contentEditable = "false";
+      walk(node, el);
+      dst.append(el);
+    }
+  };
+  walk(doc.body, out);
+  return out;
+}
+
+function copyClasses(from, to, fallback) {
+  const list = [...from.classList].filter((c) => ALLOWED_CLASSES.has(c));
+  if (!list.length && fallback) list.push(fallback);
+  if (list.length) to.className = list.join(" ");
+}
+
+function fragmentToHtml(frag) {
+  const box = document.createElement("div");
+  box.append(frag);
+  return box.innerHTML;
+}
+
+// ------------------------------------------------------------------ utilidades
+function brDay(iso) {
+  const [y, m, d] = String(iso || "").split("-");
+  return d ? `${d} / ${m} / ${y}` : "___ / ___ / ______";
+}
+const todayIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const pad = (n) => String(n).padStart(2, "0");
+
+async function saveBlob(res, fallback) {
+  const disp = res.headers.get("Content-Disposition") || "";
+  const match = /filename\*=UTF-8''([^;]+)/i.exec(disp);
+  const name = match ? decodeURIComponent(match[1]) : fallback;
+  const url = URL.createObjectURL(await res.blob());
+  const a = h("a", { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+/** Lê a imagem e reduz se for grande (mantém a prova leve para salvar e exportar). */
+async function imageToDataUrl(file) {
+  const readAsUrl = (blob) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error("Não foi possível ler a imagem."));
+    r.readAsDataURL(blob);
+  });
+  if (file.size < 350_000 && /image\/(png|jpe?g|gif)/.test(file.type)) return readAsUrl(file);
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+
+// ------------------------------------------------------------------ entrada
+export async function render(root, { params, navigate }) {
+  const [id] = params;
+  if (!id) return renderList(root, navigate);
+  return renderEditor(root, id === "nova" ? null : Number(id), navigate);
+}
+
+// ------------------------------------------------------------------ lista
+async function renderList(root, navigate) {
+  const list = await api("/api/provas");
+  const newBtn = button("Criar prova", { icon: "plus", variant: "accent", onclick: () => navigate("provas", "nova") });
+
+  const card = (p) => {
+    const dup = button("", { variant: "ghost", size: "sm", icon: "transfer", title: "Duplicar prova" });
+    dup.addEventListener("click", async () => {
+      try {
+        const copy = await api(`/api/provas/${p.id}/duplicar`, { method: "POST" });
+        toast("Prova duplicada.");
+        navigate("provas", copy.id);
+      } catch (err) { handleError(err); }
+    });
+    const del = button("", { variant: "danger", size: "sm", icon: "trash", title: "Excluir prova" });
+    del.addEventListener("click", async () => {
+      if (!await confirmDialog("Excluir prova", `Excluir "${p.title}"? Esta ação não pode ser desfeita.`, "Excluir")) return;
+      try {
+        await api(`/api/provas/${p.id}`, { method: "DELETE" });
+        toast("Prova excluída.");
+        navigate("provas");
+      } catch (err) { handleError(err); }
+    });
+    return h("article", { class: "card class-card" },
+      h("div", { class: "class-card__top" },
+        h("span", { class: "badge badge--orange" }, p.subject || "Sem componente"),
+        h("div", { class: "class-card__tools" }, dup, del)),
+      h("h3", { class: "class-card__name" }, p.class_label || "Turma não informada"),
+      h("div", { class: "class-card__meta" },
+        h("span", { class: "badge" }, p.test_date ? `Data: ${brDay(p.test_date).replace(/ /g, "")}` : "Sem data"),
+        h("span", { class: "badge" }, `${p.columns} coluna${p.columns === 2 ? "s" : ""}`)),
+      h("p", { class: "muted small" }, `Atualizada em ${brDate(p.updated_at)}`),
+      button("Abrir e editar", { icon: "edit", variant: "ghost", size: "sm", block: true,
+        onclick: () => navigate("provas", p.id) }));
+  };
+
+  clear(root,
+    h("section", { class: "card" },
+      h("div", { class: "card__head" },
+        h("div", {}, h("h2", { class: "card__title" }, "Provas"),
+          h("p", { class: "muted small" }, "Monte a prova com o cabeçalho oficial do CPA, em 1 ou 2 colunas, e exporte em Word (.docx) ou PDF.")),
+        newBtn)),
+    list.length
+      ? h("div", { class: "grid grid--cards mt" }, list.map(card))
+      : h("div", { class: "card mt" }, emptyState("doc", "Nenhuma prova criada ainda.", button("Criar a primeira prova", {
+        icon: "plus", onclick: () => navigate("provas", "nova") }))));
+}
+
+// ------------------------------------------------------------------ editor
+async function renderEditor(root, provaId, navigate) {
+  let prova = provaId ? await api(`/api/provas/${provaId}`) : null;
+  const classes = await api("/api/classes").catch(() => []);
+
+  // ---- campos do cabeçalho (os únicos que mudam no cabeçalho oficial)
+  const fTeacher = h("input", { class: "input", maxlength: 80, value: prova?.teacher_name ?? session.teacherName ?? "",
+    placeholder: "Nome do professor(a)" });
+  const fClass = h("input", { class: "input", maxlength: 80, list: "prova-turmas", value: prova?.class_label ?? "",
+    placeholder: "Ex.: 1ª Série / 101 / Ensino Médio" });
+  const turmasList = h("datalist", { id: "prova-turmas" },
+    classes.map((c) => h("option", { value: `${c.name} / ${c.segment}` })));
+  const fDate = h("input", { class: "input", type: "date", value: prova ? (prova.test_date || "") : todayIso() });
+  const fSubject = h("input", { class: "input", maxlength: 60, list: "prova-componentes", value: prova?.subject ?? "",
+    placeholder: "Ex.: Física" });
+  const subjectsList = h("datalist", { id: "prova-componentes" }, SUBJECTS.map((s) => h("option", { value: s })));
+  const fValue = h("input", { class: "input", maxlength: 12, inputmode: "decimal", value: prova?.total_value ?? "",
+    placeholder: "Ex.: 7,0" });
+  let columns = prova?.columns === 2 ? 2 : 1;
+  const colBtns = [1, 2].map((n) => h("button", { class: "seg__btn", type: "button", "aria-pressed": String(columns === n) },
+    n === 1 ? "1 coluna" : "2 colunas"));
+
+  // ---- cabeçalho na folha (somente leitura, igual ao modelo)
+  const hValue = h("td", { class: "ph-center", colspan: "1" });
+  const hClass = h("td", {});
+  const hDate = h("td", {});
+  const hTeacher = h("td", {});
+  const hSubject = h("td", { class: "ph-center ph-bold", colspan: "2" });
+  const hCity = h("td", { class: "ph-center" });
+  const head = h("table", { class: "prova-head" },
+    h("colgroup", {}, h("col", { class: "ph-c1" }), h("col", { class: "ph-c2" }), h("col", { class: "ph-c3" })),
+    h("tbody", {},
+      h("tr", {}, h("td", { class: "ph-logos", colspan: "3" },
+        h("img", { src: "/static/img/prova/logos-cabecalho.jpg", alt: "Logos do CPA e parceiros" }))),
+      h("tr", {}, h("td", { class: "ph-bold", colspan: "2" }, SCHOOL.name), hValue),
+      h("tr", {}, h("td", { colspan: "2" }, h("span", { class: "ph-line" }, "Aluno (a):", h("span", { class: "ph-fill" }),
+        "Nº.", h("span", { class: "ph-fill ph-fill--sm" }), ".")), h("td", { class: "ph-nota", rowspan: "4" }, "NOTA:")),
+      h("tr", {}, hClass, hDate),
+      h("tr", {}, hTeacher, h("td", {}, SCHOOL.direction)),
+      h("tr", {}, h("td", { colspan: "2" }, SCHOOL.coordination)),
+      h("tr", {}, hSubject, hCity)));
+
+  function paintHeader() {
+    const value = fValue.value.trim();
+    hValue.textContent = value ? `Valor: ${value} pontos.` : "Valor: ______ pontos.";
+    hClass.textContent = fClass.value.trim() || "Série / Turma / Modalidade";
+    hDate.textContent = `Data: ${brDay(fDate.value)}.`;
+    hTeacher.textContent = `Professor: ${fTeacher.value.trim()}`;
+    hSubject.textContent = `AVALIAÇÃO DE ${fSubject.value.trim().toUpperCase()}`;
+    hCity.textContent = `${SCHOOL.city} ${(fDate.value || todayIso()).slice(0, 4)}`;
+  }
+
+  // ---- corpo editável
+  const body = h("div", { class: "prova-body", contenteditable: "true", spellcheck: "true", lang: "pt-BR",
+    role: "textbox", "aria-multiline": "true", "aria-label": "Conteúdo da prova" });
+  body.append(sanitize(prova?.content_html || ""));
+  if (!body.textContent.trim() && !body.querySelector("img")) clear(body, h("p", {}, h("br")));
+  const page = h("div", { class: "prova-page" }, head, body);
+  const setColumns = (n) => {
+    columns = n;
+    body.classList.toggle("cols-2", n === 2);
+    colBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(i + 1 === n)));
+  };
+  setColumns(columns);
+  colBtns.forEach((b, i) => b.addEventListener("click", () => { setColumns(i + 1); changed(); }));
+
+  // ---- seleção (para os botões da barra não perderem o cursor)
+  let savedRange = null;
+  const onSelection = () => {
+    const sel = document.getSelection();
+    if (sel.rangeCount && body.contains(sel.getRangeAt(0).commonAncestorContainer)) savedRange = sel.getRangeAt(0).cloneRange();
+  };
+  document.addEventListener("selectionchange", onSelection);
+  function restoreSelection() {
+    body.focus({ preventScroll: true });
+    const sel = document.getSelection();
+    if (savedRange && body.contains(savedRange.commonAncestorContainer)) {
+      sel.removeAllRanges();
+      sel.addRange(savedRange);
+    } else {
+      const r = document.createRange();
+      r.selectNodeContents(body);
+      r.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(r);
+    }
+  }
+  const exec = (cmd, value = null) => {
+    restoreSelection();
+    document.execCommand(cmd, false, value);
+    onSelection();
+    changed();
+  };
+  const insertHtml = (html) => exec("insertHTML", html);
+  /** Insere blocos (questões, imagens, tabelas...) depois do parágrafo onde está o cursor. */
+  function insertBlocks(html) {
+    restoreSelection();
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    const nodes = [...tpl.content.childNodes];
+    const sel = document.getSelection();
+    let anchor = sel.rangeCount ? sel.getRangeAt(0).startContainer : null;
+    while (anchor && anchor.parentNode !== body) anchor = anchor.parentNode;
+    const isEmpty = (el) => el && el.nodeType === 1 && el.tagName === "P" && !el.textContent.trim() && !el.querySelector("img");
+    if (anchor && isEmpty(anchor)) {
+      anchor.replaceWith(...nodes);
+    } else if (anchor) {
+      anchor.after(...nodes);
+    } else {
+      body.append(...nodes);
+    }
+    const last = nodes[nodes.length - 1];
+    const r = document.createRange();
+    r.selectNodeContents(last.nodeType === 1 ? last : body);
+    r.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    savedRange = r.cloneRange();
+    changed();
+  }
+  try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch { /* navegador antigo */ }
+
+  // ---- alinhamento por classe (CSP não permite estilos inline)
+  const BLOCK_SEL = "p, div:not(.page-break), li, h1, h2, h3, td, th, blockquote";
+  function selectedBlocks(retry = true) {
+    restoreSelection();
+    const sel = document.getSelection();
+    if (!sel.rangeCount) return [];
+    const range = sel.getRangeAt(0);
+    const leafs = [...body.querySelectorAll(BLOCK_SEL)].filter((b) => !b.querySelector(BLOCK_SEL) && range.intersectsNode(b));
+    if (leafs.length) return leafs;
+    let node = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+    while (node && node !== body && !node.matches(BLOCK_SEL)) node = node.parentElement;
+    if (node && node !== body) return [node];
+    // texto solto direto no corpo: envolve num parágrafo
+    if (!retry) return [];
+    document.execCommand("formatBlock", false, "p");
+    return selectedBlocks(false);
+  }
+  function align(kind) {
+    const blocks = selectedImage ? [selectedImage.closest(BLOCK_SEL) || selectedImage.parentElement] : selectedBlocks();
+    for (const b of blocks) {
+      if (!b || b === body) continue;
+      b.classList.remove("align-left", "align-center", "align-right", "align-justify");
+      if (kind !== "left") b.classList.add(`align-${kind}`);
+    }
+    changed();
+  }
+
+  // ---- imagens
+  let selectedImage = null;
+  const imgTools = h("div", { class: "tb-group tb-group--img hidden" }, h("span", { class: "tb-label" }, "Imagem:"),
+    ...[25, 50, 75, 100].map((w) => tbBtn(`${w}%`, `Largura ${w}% da coluna`, () => {
+      if (!selectedImage) return;
+      selectedImage.classList.remove("img-w25", "img-w50", "img-w75", "img-w100");
+      selectedImage.classList.add(`img-w${w}`);
+      changed();
+    })));
+  function selectImage(img) {
+    body.querySelectorAll("img.is-selected").forEach((i) => i.classList.remove("is-selected"));
+    selectedImage = img;
+    if (img) img.classList.add("is-selected");
+    imgTools.classList.toggle("hidden", !img);
+  }
+  const PLACEHOLDER = "Digite o enunciado da questão.";
+  body.addEventListener("click", (ev) => {
+    selectImage(ev.target.tagName === "IMG" ? ev.target : null);
+    // clicar no enunciado de exemplo seleciona o texto: é só digitar por cima
+    const q = ev.target.closest?.(".q");
+    if (!q) return;
+    const walker = document.createTreeWalker(q, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      const i = t.textContent.indexOf(PLACEHOLDER);
+      if (i >= 0) {
+        const r = document.createRange();
+        r.setStart(t, i);
+        r.setEnd(t, i + PLACEHOLDER.length);
+        const sel = document.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        break;
+      }
+    }
+  });
+  async function insertImages(files) {
+    for (const file of files) {
+      if (!file.type.startsWith("image/")) continue;
+      try {
+        const url = await imageToDataUrl(file);
+        insertBlocks(`<p class="align-center"><img class="img-w50" src="${url}" alt=""></p><p><br></p>`);
+      } catch (err) { handleError(err); }
+    }
+  }
+  const fileInput = h("input", { type: "file", accept: "image/*", multiple: true, class: "hidden" });
+  fileInput.addEventListener("change", () => { insertImages([...fileInput.files]); fileInput.value = ""; });
+
+  // ---- colar / arrastar
+  body.addEventListener("paste", (ev) => {
+    const data = ev.clipboardData;
+    if (!data) return;
+    onSelection();
+    const files = [...data.files].filter((f) => f.type.startsWith("image/"));
+    const html = data.getData("text/html");
+    ev.preventDefault();
+    if (files.length && !html) { insertImages(files); return; }
+    if (html) {
+      const clean = fragmentToHtml(sanitize(html.replace(/<!--[\s\S]*?-->/g, "")));
+      if (clean.trim()) { insertHtml(clean); return; }
+      if (files.length) { insertImages(files); return; }
+    }
+    const text = data.getData("text/plain");
+    if (text) exec("insertText", text);
+  });
+  body.addEventListener("drop", (ev) => {
+    const files = [...(ev.dataTransfer?.files || [])].filter((f) => f.type.startsWith("image/"));
+    if (!files.length) return;
+    ev.preventDefault();
+    const range = document.caretRangeFromPoint?.(ev.clientX, ev.clientY);
+    if (range) savedRange = range;
+    insertImages(files);
+  });
+
+  // ---- questões
+  const nextNumber = () => body.querySelectorAll(".q-num").length + 1;
+  const objectiveHtml = (n, alts) => `<p class="q"><b class="q-num">${pad(n)}-</b> ${PLACEHOLDER}</p>`
+    + LETTERS.slice(0, alts).map((l) => `<p class="alt">${l})&nbsp;</p>`).join("");
+  const subjectiveHtml = (n, lines) => `<p class="q"><b class="q-num">${pad(n)}-</b> ${PLACEHOLDER}</p>`
+    + `<p class="answer-line"><br></p>`.repeat(lines);
+  function renumber() {
+    body.querySelectorAll(".q-num").forEach((el, i) => { el.textContent = `${pad(i + 1)}-`; });
+    changed();
+  }
+  const qObj = h("input", { class: "input", type: "number", min: 0, max: 60, value: 10 });
+  const qAlts = h("select", { class: "select" }, h("option", { value: 5 }, "a) a e)"), h("option", { value: 4 }, "a) a d)"));
+  const qSubj = h("input", { class: "input", type: "number", min: 0, max: 30, value: 0 });
+  const qLines = h("input", { class: "input", type: "number", min: 1, max: 30, value: 5 });
+  const qBtn = button("Inserir questões", { icon: "plus", variant: "accent", block: true, onclick: () => {
+    const nObj = Math.max(0, Math.min(60, Number(qObj.value) || 0));
+    const nSubj = Math.max(0, Math.min(30, Number(qSubj.value) || 0));
+    if (!nObj && !nSubj) { toast("Informe a quantidade de questões.", "error"); return; }
+    let n = nextNumber();
+    let html = "";
+    for (let i = 0; i < nObj; i++) html += objectiveHtml(n++, Number(qAlts.value));
+    for (let i = 0; i < nSubj; i++) html += subjectiveHtml(n++, Math.max(1, Math.min(30, Number(qLines.value) || 5)));
+    // se o corpo está vazio, substitui; senão insere ao final
+    if (!body.textContent.trim() && !body.querySelector("img")) clear(body);
+    const range = document.createRange();
+    range.selectNodeContents(body);
+    range.collapse(false);
+    savedRange = range;
+    insertBlocks(`${html}<p><br></p>`);
+    toast(`${nObj + nSubj} questões inseridas. Clique no texto para editar os enunciados.`);
+  } });
+
+  // ---- barra de ferramentas
+  function tbBtn(label, title, action, cls = "") {
+    const content = label.startsWith("@") ? icon(label.slice(1)) : label;
+    const b = h("button", { class: `tb-btn ${cls}`.trim(), type: "button", title, "aria-label": title }, content);
+    b.addEventListener("mousedown", (ev) => ev.preventDefault());
+    b.addEventListener("click", action);
+    return b;
+  }
+  const sizeSel = h("select", { class: "select tb-select", title: "Tamanho da letra", "aria-label": "Tamanho da letra" },
+    h("option", { value: "" }, "Tamanho"), h("option", { value: "2" }, "Pequena (10)"), h("option", { value: "3" }, "Normal (12)"),
+    h("option", { value: "4" }, "Média (14)"), h("option", { value: "5" }, "Grande (18)"), h("option", { value: "6" }, "Título (24)"));
+  sizeSel.addEventListener("change", () => { if (sizeSel.value) exec("fontSize", sizeSel.value); sizeSel.value = ""; });
+
+  async function insertTable() {
+    const rowsIn = h("input", { class: "input", type: "number", min: 1, max: 30, value: 3 });
+    const colsIn = h("input", { class: "input", type: "number", min: 1, max: 8, value: 2 });
+    const ok = await openModal("Inserir tabela", (close) => h("div", { class: "stack" },
+      h("div", { class: "grid grid--2" }, field("Linhas", rowsIn, "tb-rows"), field("Colunas", colsIn, "tb-cols")),
+      h("div", { class: "modal__actions" },
+        button("Cancelar", { variant: "ghost", onclick: () => close(false) }),
+        button("Inserir", { onclick: () => close(true) }))));
+    if (!ok) return;
+    const r = Math.max(1, Math.min(30, Number(rowsIn.value) || 1));
+    const c = Math.max(1, Math.min(8, Number(colsIn.value) || 1));
+    const row = `<tr>${"<td><br></td>".repeat(c)}</tr>`;
+    insertBlocks(`<table class="doc-table"><tbody>${row.repeat(r)}</tbody></table><p><br></p>`);
+  }
+  async function insertLines() {
+    const linesIn = h("input", { class: "input", type: "number", min: 1, max: 40, value: 5 });
+    const ok = await openModal("Linhas de resposta", (close) => h("div", { class: "stack" },
+      field("Quantidade de linhas", linesIn, "tb-lines"),
+      h("div", { class: "modal__actions" },
+        button("Cancelar", { variant: "ghost", onclick: () => close(false) }),
+        button("Inserir", { onclick: () => close(true) }))));
+    if (ok) insertBlocks(`${`<p class="answer-line"><br></p>`.repeat(Math.max(1, Math.min(40, Number(linesIn.value) || 1)))}<p><br></p>`);
+  }
+
+  const toolbar = h("div", { class: "prova-toolbar", role: "toolbar", "aria-label": "Formatação" },
+    h("div", { class: "tb-group" },
+      tbBtn("@undo", "Desfazer (Ctrl+Z)", () => exec("undo")), tbBtn("@redo", "Refazer (Ctrl+Y)", () => exec("redo"))),
+    h("div", { class: "tb-group" },
+      tbBtn("B", "Negrito (Ctrl+B)", () => exec("bold"), "tb-b"), tbBtn("I", "Itálico (Ctrl+I)", () => exec("italic"), "tb-i"),
+      tbBtn("U", "Sublinhado (Ctrl+U)", () => exec("underline"), "tb-u"),
+      tbBtn("x²", "Sobrescrito", () => exec("superscript")), tbBtn("x₂", "Subscrito", () => exec("subscript")),
+      sizeSel, tbBtn("@eraser", "Limpar formatação", () => exec("removeFormat"))),
+    h("div", { class: "tb-group" },
+      tbBtn("@alignLeft", "Alinhar à esquerda", () => align("left")), tbBtn("@alignCenter", "Centralizar", () => align("center")),
+      tbBtn("@alignRight", "Alinhar à direita", () => align("right")), tbBtn("@alignJustify", "Justificar", () => align("justify"))),
+    h("div", { class: "tb-group" },
+      tbBtn("@listBullet", "Lista com marcadores", () => exec("insertUnorderedList")),
+      tbBtn("@listNumber", "Lista numerada", () => exec("insertOrderedList"))),
+    h("div", { class: "tb-group" },
+      tbBtn("@image", "Inserir imagem (também dá para colar com Ctrl+V)", () => { onSelection(); fileInput.click(); }),
+      tbBtn("@table", "Inserir tabela", insertTable)),
+    h("div", { class: "tb-group" },
+      tbBtn("+ Objetiva", "Inserir questão objetiva aqui", () => { insertBlocks(objectiveHtml(nextNumber(), Number(qAlts.value))); renumber(); }),
+      tbBtn("+ Subjetiva", "Inserir questão subjetiva aqui", () => { insertBlocks(subjectiveHtml(nextNumber(), Number(qLines.value) || 5)); renumber(); }),
+      tbBtn("@lines", "Inserir linhas de resposta", insertLines),
+      tbBtn("@pageBreak", "Quebra de página", () => insertBlocks('<div class="page-break" contenteditable="false"></div><p><br></p>')),
+      tbBtn("Renumerar", "Renumerar as questões em ordem", renumber)),
+    imgTools, fileInput);
+
+  // ---- salvar automaticamente
+  const status = h("span", { class: "muted small prova-status" }, provaId ? "Salvo" : "Ainda não salvo");
+  let dirty = false;
+  let timer = null;
+  let saving = null;
+  function payload() {
+    const clone = body.cloneNode(true);
+    clone.querySelectorAll(".is-selected").forEach((el) => el.classList.remove("is-selected"));
+    return {
+      teacher_name: fTeacher.value, class_label: fClass.value, subject: fSubject.value,
+      test_date: fDate.value || null, total_value: fValue.value, columns, content_html: clone.innerHTML,
+    };
+  }
+  function changed() {
+    paintHeader();
+    dirty = true;
+    status.textContent = "Alterações não salvas...";
+    clearTimeout(timer);
+    timer = setTimeout(save, 2000);
+  }
+  async function save() {
+    clearTimeout(timer);
+    if (saving) await saving;
+    if (!dirty) return;
+    dirty = false;
+    status.textContent = "Salvando...";
+    saving = (async () => {
+      try {
+        prova = prova
+          ? await api(`/api/provas/${prova.id}`, { method: "PUT", json: payload() })
+          : await api("/api/provas", { method: "POST", json: payload() });
+        history.replaceState(null, "", `#/provas/${prova.id}`);
+        const t = new Date();
+        status.textContent = `Salvo às ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+      } catch (err) {
+        dirty = true;
+        status.textContent = "Erro ao salvar";
+        handleError(err);
+      }
+    })();
+    await saving;
+    saving = null;
+  }
+  body.addEventListener("input", changed);
+  [fTeacher, fClass, fDate, fSubject, fValue].forEach((el) => el.addEventListener("input", changed));
+
+  // ---- exportar
+  const docxBtn = button("Word (.docx)", { icon: "download", variant: "ghost" });
+  docxBtn.addEventListener("click", async () => {
+    busy(docxBtn, true, "Gerando...");
+    try {
+      const res = await api("/api/provas/exportar/docx", { method: "POST", json: payload(), blob: true });
+      await saveBlob(res, "Prova_CPA.docx");
+      toast("Arquivo Word gerado.");
+    } catch (err) { handleError(err); } finally { busy(docxBtn, false); }
+  });
+  const pdfBtn = button("PDF", { icon: "pdf", variant: "ghost" });
+  pdfBtn.addEventListener("click", () => {
+    selectImage(null);
+    toast('Na janela de impressão, escolha "Salvar como PDF" (papel A4, margens padrão).');
+    document.body.classList.add("print-prova");
+    setTimeout(() => window.print(), 50);
+  });
+  const afterPrint = () => document.body.classList.remove("print-prova");
+  window.addEventListener("afterprint", afterPrint);
+  const saveBtn = button("Salvar", { icon: "save", onclick: () => { dirty = true; save(); } });
+
+  const side = h("aside", { class: "prova-side" },
+    h("section", { class: "card stack" },
+      h("h2", { class: "card__title" }, "Cabeçalho da prova"),
+      h("p", { class: "muted small" }, "O cabeçalho segue o modelo oficial do CPA. Só estes campos mudam; o nome do aluno fica em branco para ele preencher."),
+      field("Professor(a)", fTeacher, "pv-teacher"),
+      field("Turma / Série / Modalidade", fClass, "pv-class"), turmasList,
+      field("Data da avaliação", fDate, "pv-date"),
+      field("Componente (Avaliação de...)", fSubject, "pv-subject"), subjectsList,
+      field("Valor (pontos)", fValue, "pv-value"),
+      h("div", { class: "field" }, h("label", {}, "Diagramação"), h("div", { class: "seg" }, colBtns))),
+    h("section", { class: "card stack mt" },
+      h("h2", { class: "card__title" }, "Gerar questões"),
+      h("div", { class: "grid grid--2" }, field("Objetivas", qObj, "pv-qobj"), field("Alternativas", qAlts, "pv-qalts")),
+      h("div", { class: "grid grid--2" }, field("Subjetivas", qSubj, "pv-qsubj"), field("Linhas por subjetiva", qLines, "pv-qlines")),
+      qBtn,
+      h("p", { class: "muted small" }, "As questões entram no fim da prova, numeradas. Depois é só clicar e digitar, colar textos ou imagens.")));
+
+  const bar = h("div", { class: "prova-bar" },
+    button("Provas", { icon: "chevron", variant: "ghost", onclick: () => navigate("provas") }),
+    status, h("div", { class: "prova-bar__actions" }, saveBtn, docxBtn, pdfBtn));
+
+  paintHeader();
+  clear(root, h("div", { class: "prova-editor" }, bar,
+    h("div", { class: "prova-layout" }, side,
+      h("div", { class: "prova-main" }, toolbar, h("div", { class: "prova-scroll" }, page)))));
+  if (!provaId) { dirty = true; }
+
+  const beforeUnload = (ev) => { if (dirty) { ev.preventDefault(); ev.returnValue = ""; } };
+  window.addEventListener("beforeunload", beforeUnload);
+  return () => {
+    document.removeEventListener("selectionchange", onSelection);
+    window.removeEventListener("afterprint", afterPrint);
+    window.removeEventListener("beforeunload", beforeUnload);
+    if (dirty && (prova || body.textContent.trim())) save();
+  };
+}

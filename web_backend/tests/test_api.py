@@ -172,3 +172,47 @@ def test_subjective_scores_add_to_final(client):
     assert client.put(url, headers=H, json={"score": None}).json()["subjective_score"] is None
     # o cartão-resposta continua só com as 2 objetivas
     assert client.get(f"/api/exams/{exam['id']}/answer-sheets.pdf", headers=H).status_code == 200
+
+
+def test_provas_editor_and_docx(client):
+    """Menu Provas: salva com HTML limpo, lista, duplica, exporta .docx com o cabeçalho do modelo."""
+    import io
+
+    import docx
+
+    body = {
+        "teacher_name": "Prof. Ana", "class_label": "1ª Série / 101 / Ensino Médio", "subject": "Física",
+        "test_date": "2026-12-10", "total_value": "7,0", "columns": 2,
+        "content_html": '<p class="q" style="color:red" onclick="x()"><b class="q-num">01-</b> Quanto é 2+2?</p>'
+                        '<p class="alt">a) 4</p><script>alert(1)</script><p class="answer-line"><br></p>'
+                        '<img src="https://exemplo.com/x.png"><table class="doc-table"><tr><td>A</td><td>B</td></tr></table>',
+    }
+    created = client.post("/api/provas", headers=H, json=body)
+    assert created.status_code == 201
+    prova = created.json()
+    assert prova["title"] == "Física · 1ª Série / 101 / Ensino Médio"
+    assert "script" not in prova["content_html"] and "onclick" not in prova["content_html"]
+    assert "style=" not in prova["content_html"] and "exemplo.com" not in prova["content_html"]
+    assert 'class="q"' in prova["content_html"]
+
+    body["columns"] = 1
+    updated = client.put(f"/api/provas/{prova['id']}", headers=H, json=body).json()
+    assert updated["columns"] == 1
+    copy = client.post(f"/api/provas/{prova['id']}/duplicar", headers=H).json()
+    assert copy["id"] != prova["id"]
+    assert len(client.get("/api/provas", headers=H).json()) >= 2
+
+    res = client.post("/api/provas/exportar/docx", headers=H, json={**body, "columns": 2})
+    assert res.status_code == 200
+    doc = docx.Document(io.BytesIO(res.content))
+    header_text = " ".join(c.text for r in doc.tables[0].rows for c in r.cells)
+    for expected in ("Professor: Prof. Ana", "1ª Série / 101 / Ensino Médio", "Data: 10 / 12 / 2026.",
+                     "AVALIAÇÃO DE FÍSICA", "Valor: 7,0 pontos.", "Direção: Jorge Afonso"):
+        assert expected in header_text
+    body_text = "\n".join(p.text for p in doc.paragraphs)
+    assert "01- Quanto é 2+2?" in body_text and "a) 4" in body_text and "alert" not in body_text
+    cols = doc.element.body.sectPr.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}cols")
+    assert cols.get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}num") == "2"
+
+    assert client.delete(f"/api/provas/{copy['id']}", headers=H).json() == {"ok": True}
+    assert client.get(f"/api/provas/{copy['id']}", headers=H).status_code == 404

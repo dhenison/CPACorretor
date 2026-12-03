@@ -369,7 +369,7 @@ dialog.modal::backdrop { background: rgba(6, 15, 11, .55); }
   .total-bar { bottom: calc(var(--tabbar-h) + 8px); }
 
   .tabbar {
-    display: grid; grid-template-columns: repeat(5, 1fr);
+    display: grid; grid-template-columns: repeat(6, 1fr);
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
     height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
@@ -445,3 +445,109 @@ dialog.modal::backdrop { background: rgba(6, 15, 11, .55); }
 .textarea--list { min-height: 260px; line-height: 1.6; font-size: 15px; resize: vertical; }
 .bulk-help { margin: 2px 0 0; line-height: 1.5; }
 .bulk-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* ================= Menu Provas: editor com cabeçalho oficial ================= */
+.prova-editor { display: flex; flex-direction: column; gap: 14px; }
+.prova-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.prova-bar__actions { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+.prova-status { min-width: 140px; }
+.prova-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
+.prova-side { position: sticky; top: 84px; }
+.prova-main { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.seg__btn { border: 0; background: var(--bg-surface); color: var(--text-primary); padding: 9px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+.seg__btn + .seg__btn { border-left: 1px solid var(--border); }
+.seg__btn[aria-pressed="true"] { background: var(--brand-green); color: #fff; font-weight: 600; }
+
+.prova-toolbar {
+  position: sticky; top: 72px; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  padding: 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-surface);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .06);
+}
+.tb-group { display: flex; gap: 2px; align-items: center; padding-right: 6px; border-right: 1px solid var(--border); }
+.tb-group:last-of-type { border-right: 0; }
+.tb-btn {
+  min-width: 34px; height: 34px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: var(--text-primary); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.tb-btn svg { width: 18px; height: 18px; }
+.tb-btn:hover { background: var(--brand-orange-soft); border-color: var(--brand-orange); }
+.tb-b { font-weight: 800; }
+.tb-i { font-style: italic; font-family: Georgia, serif; }
+.tb-u { text-decoration: underline; }
+.tb-select { width: auto; min-height: 34px; height: 34px; padding: 0 28px 0 8px; font-size: 13px; }
+.tb-label { font-size: 12px; color: var(--text-secondary); margin: 0 4px; }
+
+.prova-scroll { overflow-x: auto; padding: 6px 2px 24px; }
+.prova-page {
+  width: 210mm; min-height: 297mm; margin: 0 auto; padding: 12.7mm; box-sizing: border-box;
+  background: #fff; color: #000; box-shadow: 0 6px 24px rgba(0, 0, 0, .16); border-radius: 2px;
+}
+.prova-head {
+  width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 5mm;
+  font-family: Calibri, Carlito, "Segoe UI", Arial, sans-serif; font-size: 11pt; line-height: 1.25; color: #000;
+}
+.prova-head td { border: 1px dotted #000; padding: 1px 5px; vertical-align: top; }
+.ph-c1 { width: 45.9%; } .ph-c2 { width: 35.1%; } .ph-c3 { width: 19%; }
+.ph-logos { text-align: center; padding: 6px 4px !important; }
+.ph-logos img { width: 92%; height: auto; display: inline-block; }
+.ph-bold { font-weight: 700; }
+.ph-center { text-align: center; }
+.ph-nota { border: 1px solid #000 !important; }
+.ph-line { display: flex; align-items: baseline; gap: 4px; }
+.ph-fill { flex: 1; border-bottom: 1px solid #000; height: 1em; }
+.ph-fill--sm { flex: 0 0 36px; }
+
+.prova-body {
+  min-height: 200mm; outline: none; font-family: "Times New Roman", Tinos, "Liberation Serif", serif;
+  font-size: 12pt; line-height: 1.2; color: #000; caret-color: #000; overflow-wrap: break-word;
+}
+.prova-body:focus { box-shadow: inset 0 0 0 1px rgba(232, 122, 30, .25); }
+.prova-body.cols-2 { column-count: 2; column-gap: 12.7mm; }
+.prova-body p, .prova-body div { margin: 0 0 2pt; }
+.prova-body .q { margin-top: 8pt; break-after: avoid; }
+.prova-body .alt { padding-left: 5mm; }
+.prova-body .answer-line { border-bottom: 1px solid #808080; height: 20pt; margin: 0; }
+.prova-body ul, .prova-body ol { margin: 0 0 2pt; padding-left: 7mm; }
+.prova-body h1 { font-size: 18pt; margin: 6pt 0; } .prova-body h2 { font-size: 15pt; margin: 6pt 0; } .prova-body h3 { font-size: 13pt; margin: 4pt 0; }
+.prova-body font[size="1"] { font-size: 8pt; } .prova-body font[size="2"] { font-size: 10pt; }
+.prova-body font[size="3"] { font-size: 12pt; } .prova-body font[size="4"] { font-size: 14pt; }
+.prova-body font[size="5"] { font-size: 18pt; } .prova-body font[size="6"] { font-size: 24pt; } .prova-body font[size="7"] { font-size: 32pt; }
+.prova-body .align-center { text-align: center; } .prova-body .align-right { text-align: right; } .prova-body .align-justify { text-align: justify; }
+.prova-body img { max-width: 100%; height: auto; display: inline-block; vertical-align: middle; cursor: pointer; }
+.prova-body img.img-w25 { width: 25%; } .prova-body img.img-w50 { width: 50%; }
+.prova-body img.img-w75 { width: 75%; } .prova-body img.img-w100 { width: 100%; }
+.prova-body img.is-selected { outline: 2px solid var(--brand-orange); outline-offset: 2px; }
+.prova-body table { width: 100%; border-collapse: collapse; margin: 4pt 0; break-inside: avoid; }
+.prova-body td, .prova-body th { border: 1px solid #000; padding: 2px 5px; vertical-align: top; min-width: 20px; }
+.prova-body .page-break { break-after: page; height: 0; margin: 10px 0; border-top: 1px dashed #b0b0b0; position: relative; }
+.prova-body .page-break::after {
+  content: "quebra de página"; position: absolute; left: 50%; top: -9px; transform: translateX(-50%);
+  background: #fff; color: #888; font: 11px/16px sans-serif; padding: 0 6px;
+}
+
+@media (max-width: 1100px) {
+  .prova-layout { grid-template-columns: 1fr; }
+  .prova-side { position: static; }
+  .prova-toolbar { top: 64px; }
+}
+
+/* Impressão / Salvar como PDF: só a folha da prova, A4 com as margens do modelo */
+@media print {
+  @page { size: A4; margin: 12.7mm; }
+  body.print-prova { background: #fff !important; }
+  body.print-prova .sidebar, body.print-prova .topbar, body.print-prova .tabbar, body.print-prova .toasts,
+  body.print-prova .prova-bar, body.print-prova .prova-side, body.print-prova .prova-toolbar,
+  body.print-prova #login, body.print-prova .modal { display: none !important; }
+  body.print-prova .app, body.print-prova .main, body.print-prova .content,
+  body.print-prova .prova-editor, body.print-prova .prova-layout, body.print-prova .prova-main,
+  body.print-prova .prova-scroll { display: block !important; margin: 0 !important; padding: 0 !important;
+    max-width: none !important; width: auto !important; overflow: visible !important; box-shadow: none !important; }
+  body.print-prova .prova-page { width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.print-prova .prova-body { min-height: 0; box-shadow: none !important; }
+  body.print-prova .prova-body img.is-selected { outline: 0; }
+  body.print-prova .prova-body .page-break { border: 0; margin: 0; }
+  body.print-prova .prova-body .page-break::after { content: none; }
+  body.print-prova .prova-head, body.print-prova .prova-body .answer-line { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

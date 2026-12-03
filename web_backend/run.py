@@ -13,12 +13,23 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
+def _ensure_python_docx() -> None:
+    """O menu Provas precisa do python-docx; instala na primeira vez, se faltar."""
+    try:
+        import docx  # noqa: F401
+    except ImportError:
+        import subprocess
+        print("Instalando o componente do menu Provas (python-docx)...", flush=True)
+        subprocess.call([sys.executable, "-m", "pip", "install", "python-docx>=1.1"])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Servidor CPA Gabarito & Correção OMR")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
     os.environ["CPA_PORT"] = str(args.port)
+    _ensure_python_docx()
 
     import uvicorn
 
