@@ -1,0 +1,9 @@
+{
+  "name": "CPA Gabarito & Correção OMR",
+  "short_name": "CPA Gabarito",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#123826",
+  "theme_color": "#123826",
+  "icons": [{ "src": "/static/img/logo_cpa.png", "sizes": "256x281", "type": "image/png" }]
+}

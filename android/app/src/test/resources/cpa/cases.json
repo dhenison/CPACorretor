@@ -1,0 +1,43 @@
+[
+ {
+  "file": "case2_1200x1600.raw",
+  "w": 1200,
+  "h": 1600,
+  "n": 30,
+  "expected": "AACBBBAEAEDAAABBEEAEBEDBDECABD",
+  "qr": [
+   979.9424438476562,
+   317.84442138671875
+  ]
+ },
+ {
+  "file": "case5_1200x1600.raw",
+  "w": 1200,
+  "h": 1600,
+  "n": 30,
+  "expected": "CDDCACCAADAACACAEABCBBDAEDBAAB",
+  "qr": [
+   258.5,
+   1304.66943359375
+  ]
+ },
+ {
+  "file": "case6_1200x1600.raw",
+  "w": 1200,
+  "h": 1600,
+  "n": 30,
+  "expected": "ADAEEBEBEEAAACAABECECADDCBDDAD",
+  "qr": null
+ },
+ {
+  "file": "case7_1200x1600.raw",
+  "w": 1200,
+  "h": 1600,
+  "n": 25,
+  "expected": "CA*E_ECCEDDEADAAACDEACEDB",
+  "qr": [
+   916.680908203125,
+   232.38540649414062
+  ]
+ }
+]

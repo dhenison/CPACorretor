@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#123826">
+  <title>CPA Gabarito & Correção OMR</title>
+  <link rel="icon" href="/static/img/logo_cpa.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/static/css/foundra.css">
+  <script src="/static/js/theme.js"></script>
+</head>
+<body>
+  <!-- Tela de acesso: PIN (computador local) ou e-mail e senha (versão online) -->
+  <section id="login" class="login hidden" aria-labelledby="login-title">
+    <div class="card login__card">
+      <img src="/static/img/logo_cpa.png" alt="Logo do Colégio Prof. Afonso">
+      <h1 id="login-title">CPA Gabarito & Correção OMR</h1>
+
+      <!-- Computador local (sem internet): nome + PIN -->
+      <form id="login-form" class="hidden" autocomplete="off">
+        <p class="muted small">Informe seu nome e o PIN exibido no terminal do servidor.</p>
+        <div class="field login__field">
+          <label for="teacher-name">Seu nome</label>
+          <input id="teacher-name" class="input" maxlength="60" required autocomplete="name" placeholder="Ex.: Maria Silva">
+        </div>
+        <div class="field login__field">
+          <label for="pin">PIN de acesso</label>
+          <input id="pin" class="input pin-input" inputmode="numeric" maxlength="12" required>
+        </div>
+        <label class="small muted remember">
+          <input type="checkbox" id="remember" checked> Lembrar neste aparelho
+        </label>
+        <button class="btn btn--primary btn--block btn--lg" type="submit">Entrar</button>
+      </form>
+
+      <!-- Online: entrar -->
+      <form id="signin-form" class="hidden">
+        <p class="muted small">Entre com o e-mail e a senha cadastrados no primeiro acesso.</p>
+        <div class="field login__field">
+          <label for="si-email">E-mail</label>
+          <input id="si-email" class="input" type="email" maxlength="120" required autocomplete="username">
+        </div>
+        <div class="field login__field">
+          <label for="si-pass">Senha</label>
+          <input id="si-pass" class="input" type="password" maxlength="72" required autocomplete="current-password">
+        </div>
+        <label class="small muted remember">
+          <input type="checkbox" id="si-remember" checked> Manter conectado neste aparelho
+        </label>
+        <button class="btn btn--primary btn--block btn--lg" type="submit">Entrar</button>
+        <p class="small login__switch">Primeira vez aqui? <button type="button" class="link" data-auth="register">Fazer meu cadastro</button></p>
+      </form>
+
+      <!-- Online: primeiro acesso -->
+      <form id="register-form" class="hidden">
+        <p class="muted small">Primeiro acesso: crie sua conta de professor(a). O código da escola é fornecido pela coordenação.</p>
+        <div class="field login__field">
+          <label for="rg-name">Nome completo</label>
+          <input id="rg-name" class="input" maxlength="80" required autocomplete="name">
+        </div>
+        <div class="field login__field">
+          <label for="rg-email">E-mail</label>
+          <input id="rg-email" class="input" type="email" maxlength="120" required autocomplete="email">
+        </div>
+        <div class="field login__field">
+          <label for="rg-pass">Crie uma senha (mínimo 8 caracteres)</label>
+          <input id="rg-pass" class="input" type="password" minlength="8" maxlength="72" required autocomplete="new-password">
+        </div>
+        <div class="field login__field">
+          <label for="rg-pass2">Repita a senha</label>
+          <input id="rg-pass2" class="input" type="password" minlength="8" maxlength="72" required autocomplete="new-password">
+        </div>
+        <div class="field login__field">
+          <label for="rg-code">Código da escola</label>
+          <input id="rg-code" class="input" maxlength="60" required autocomplete="off">
+        </div>
+        <button class="btn btn--accent btn--block btn--lg" type="submit">Criar conta e entrar</button>
+        <p class="small login__switch">Já tem conta? <button type="button" class="link" data-auth="signin">Entrar</button></p>
+      </form>
+
+      <!-- Online: conta já existente (outro sistema) completando o cadastro no CPA -->
+      <form id="profile-form" class="hidden">
+        <p class="muted small">Falta pouco: informe seu nome e o código da escola para liberar o acesso ao CPA.</p>
+        <div class="field login__field">
+          <label for="pf-name">Nome completo</label>
+          <input id="pf-name" class="input" maxlength="80" required autocomplete="name">
+        </div>
+        <div class="field login__field">
+          <label for="pf-code">Código da escola</label>
+          <input id="pf-code" class="input" maxlength="60" required autocomplete="off">
+        </div>
+        <button class="btn btn--primary btn--block btn--lg" type="submit">Continuar</button>
+      </form>
+
+      <p id="login-error" class="alert alert--error hidden" role="alert"></p>
+    </div>
+  </section>
+
+  <!-- Aplicação -->
+  <div id="app" class="app hidden">
+    <aside class="sidebar" aria-label="Menu principal">
+      <button class="sidebar__brand" data-route="inicio" type="button">
+        <img src="/static/img/logo_cpa.png" alt="">
+        <div><strong>CPA Gabarito</strong><span>Colégio Prof. Afonso</span></div>
+      </button>
+      <nav class="sidebar__nav" id="side-nav"></nav>
+      <div class="sidebar__footer">
+        <button class="nav-item" id="theme-toggle-side" type="button"></button>
+        <button class="nav-item sidebar__collapse" id="collapse" type="button"></button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <img class="topbar__logo" src="/static/img/logo_cpa.png" alt="" data-route="inicio">
+        <h1 class="topbar__title" id="page-title">Início</h1>
+        <button class="btn btn--ghost btn--icon" id="theme-toggle" type="button" aria-label="Alternar modo claro/escuro"></button>
+        <button class="btn btn--ghost btn--icon" id="logout" type="button" aria-label="Sair"></button>
+      </header>
+      <main class="content" id="view" tabindex="-1"></main>
+    </div>
+
+    <nav class="tabbar" id="tab-nav" aria-label="Menu inferior"></nav>
+  </div>
+
+  <dialog class="modal" id="modal"><div class="modal__body" id="modal-body"></div></dialog>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

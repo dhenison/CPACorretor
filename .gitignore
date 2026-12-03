@@ -1,0 +1,36 @@
+# ---- Dados locais e segredos (NUNCA enviar) ----
+web_backend/cpa_gabarito.db*
+web_backend/cpa_config.json
+*.keystore
+*.jks
+keystore/
+chaves*/
+.env
+.env.*
+
+# ---- Python ----
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# ---- Android / Gradle ----
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
+android/captures/
+
+# ---- IDEs e sistema ----
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+saida/
+
+# ---- Vercel ----
+.vercel/
