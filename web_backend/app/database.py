@@ -7,7 +7,7 @@ import sqlite3
 from collections.abc import Iterator
 from datetime import datetime
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException
 
 from .auth import auth_claims
 from .config import CLOUD, DATABASE_URL, DB_PATH
@@ -245,7 +245,14 @@ class PgConnection:
 def pg_connect(claims: dict | None):
     if psycopg is None:  # pragma: no cover
         raise RuntimeError("Instale o psycopg para o modo nuvem: pip install 'psycopg[binary]'")
-    raw = psycopg.connect(DATABASE_URL, autocommit=False, prepare_threshold=None, connect_timeout=10)
+    try:
+        raw = psycopg.connect(DATABASE_URL, autocommit=False, prepare_threshold=None, connect_timeout=10)
+    except psycopg.Error as exc:
+        import re
+        text = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+        text = re.sub(r"://[^@\s]+@", "://***@", text)
+        raise HTTPException(503, "Não foi possível conectar ao banco de dados (confira a CPA_DATABASE_URL "
+                                 f"na Vercel). Detalhe: {text[:300]}") from None
     with raw.cursor() as cur:
         cur.execute("SET LOCAL search_path TO cpa, public")
         if claims:

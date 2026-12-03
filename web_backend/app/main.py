@@ -40,6 +40,14 @@ def create_app() -> FastAPI:
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Sem permissão para esta ação. Turmas e alunos são "
                                            "cadastrados pelo administrador."}, status_code=403)
+        @app.exception_handler(psycopg.OperationalError)
+        async def _db_down(request, exc):
+            import re
+
+            from fastapi.responses import JSONResponse
+            msg = re.sub(r"://[^@\s]+@", "://***@", str(exc).strip().splitlines()[0] if str(exc).strip() else "")
+            return JSONResponse({"detail": "Não foi possível conectar ao banco de dados (confira a "
+                                           f"CPA_DATABASE_URL na Vercel). Detalhe: {msg[:300]}"}, status_code=503)
     except ImportError:  # pragma: no cover
         pass
 
