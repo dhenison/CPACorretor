@@ -253,7 +253,9 @@ table.table { width: 100%; border-collapse: collapse; background: var(--bg-surfa
 [data-theme="dark"] .score { color: var(--brand-green-2); }
 
 /* Gabarito: botões A–E */
-.answer-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+/* Questões em ordem vertical: 01, 02, 03... descem na 1ª coluna e continuam na próxima. */
+.answer-grid { columns: 330px; column-gap: 10px; }
+.answer-grid > .q-row { break-inside: avoid; margin-bottom: 10px; }
 .q-row {
   display: flex; align-items: center; gap: 10px; padding: 8px 10px;
   border: 1px solid var(--border); border-radius: 12px; background: var(--bg-surface);
@@ -360,7 +362,7 @@ dialog.modal::backdrop { background: rgba(6, 15, 11, .55); }
   .topbar__logo { display: block; }
   .content { padding: 16px 14px calc(var(--tabbar-h) + 24px); }
   .grid--2 { grid-template-columns: 1fr; }
-  .answer-grid { grid-template-columns: 1fr; }
+  .answer-grid { columns: 1; }
   .card { padding: 16px; }
   .toasts { left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + 12px); }
   .toast { max-width: none; }
