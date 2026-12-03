@@ -32,7 +32,7 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - uses: android-actions/setup-android@v3
+      # O Android SDK já vem instalado no runner do GitHub (ANDROID_HOME).
 
       - name: Versão do app
         run: |
