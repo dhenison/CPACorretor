@@ -40,11 +40,32 @@ export async function render(view, { params, navigate }) {
 
   // --- Importação em lote
   const bulkClass = h("select", { class: "select", required: true }, classOptions(classes, filterClass));
-  const bulkText = h("textarea", { class: "textarea",
-    placeholder: "Um aluno por linha. Ex.:\nAna Clara Souza\nBruno Henrique Lima\n123; Carlos Eduardo (matrícula; nome)" });
+  const bulkText = h("textarea", { class: "textarea textarea--list", rows: 12, spellcheck: "false",
+    placeholder: "Ana Clara Souza\nBruno Henrique Lima\nCarlos Eduardo Alves\nDaniela Ferreira Costa\n..." });
+  const bulkCount = h("span", { class: "muted small" }, "0 alunos na lista");
+  const listLines = () => bulkText.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const updateCount = () => {
+    const n = listLines().length;
+    bulkCount.textContent = `${n} aluno${n === 1 ? "" : "s"} na lista`;
+  };
+  bulkText.addEventListener("input", updateCount);
+  // Organiza nomes colados em uma linha só (separados por vírgula) em um nome por linha.
+  const tidyBtn = button("Organizar um nome por linha", { variant: "ghost", size: "sm", icon: "refresh", onclick: () => {
+    const names = bulkText.value.split(/\r?\n/)
+      .flatMap((l) => (l.includes(";") || l.includes("\t") ? [l] : l.split(",")))
+      .map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+    bulkText.value = names.join("\n");
+    updateCount();
+  } });
   const bulkBtn = button("Importar lista", { icon: "upload", variant: "accent", type: "submit" });
   const bulk = h("form", { class: "stack" },
-    field("Turma", bulkClass, "bulk-class"), field("Lista de nomes", bulkText, "bulk-names"), bulkBtn);
+    field("Turma", bulkClass, "bulk-class"),
+    field("Nomes dos alunos (um embaixo do outro)", bulkText, "bulk-names"),
+    h("p", { class: "muted small bulk-help" },
+      "Digite ou cole os nomes, um por linha. Dá para copiar a coluna de nomes direto da planilha. ",
+      "Se quiser informar a matrícula, use: 123; Nome do aluno."),
+    h("div", { class: "bulk-tools" }, bulkCount, tidyBtn),
+    bulkBtn);
   bulk.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     busy(bulkBtn, true, "Importando...");
@@ -53,6 +74,7 @@ export async function render(view, { params, navigate }) {
         json: { class_id: Number(bulkClass.value), names: bulkText.value } });
       toast(`${res.created.length} alunos importados${res.skipped.length ? `, ${res.skipped.length} ignorados (repetidos/inválidos)` : ""}.`);
       bulkText.value = "";
+      updateCount();
       filterClass = bulkClass.value;
       filter.value = bulkClass.value;
       await loadList();

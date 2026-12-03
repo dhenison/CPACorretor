@@ -438,3 +438,8 @@ dialog.modal::backdrop { background: rgba(6, 15, 11, .55); }
 .link { background: none; border: 0; padding: 0; color: var(--brand-orange); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
 .login__card .alert { margin-top: 12px; }
 .only-admin-note { margin: 0; }
+
+/* Importação em lote de alunos: um nome por linha */
+.textarea--list { min-height: 260px; line-height: 1.6; font-size: 15px; resize: vertical; }
+.bulk-help { margin: 2px 0 0; line-height: 1.5; }
+.bulk-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
