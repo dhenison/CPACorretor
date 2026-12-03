@@ -52,6 +52,10 @@ def create_app() -> FastAPI:
     def index():
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        return FileResponse(STATIC_DIR / "img" / "icone" / "favicon.ico", media_type="image/x-icon")
+
     @app.get("/manifest.webmanifest", include_in_schema=False)
     def manifest():
         return FileResponse(STATIC_DIR / "manifest.webmanifest", media_type="application/manifest+json")

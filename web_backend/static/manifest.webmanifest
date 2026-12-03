@@ -1,9 +1,12 @@
 {
-  "name": "CPA Gabarito & Correção OMR",
-  "short_name": "CPA Gabarito",
+  "name": "CPA Avaliação",
+  "short_name": "CPA Avaliação",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#123826",
   "theme_color": "#123826",
-  "icons": [{ "src": "/static/img/logo_cpa.png", "sizes": "256x281", "type": "image/png" }]
+  "icons": [
+    { "src": "/static/img/icone/icone-cpa-avaliacao-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/img/icone/icone-cpa-avaliacao-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
 }
