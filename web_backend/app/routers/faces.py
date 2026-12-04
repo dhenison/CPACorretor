@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
 from ..config import CLOUD
-from ..database import get_db, now_iso, one, rows
+from ..database import SEGMENT_ORDER, get_db, now_iso, one, rows
 from ..security import clean_text, require_pin
 
 router = APIRouter(prefix="/api/faces", tags=["Cadastro Facial"], dependencies=[Depends(require_pin)])
@@ -102,7 +102,7 @@ def classes_summary(conn=Depends(require_admin)):
                (SELECT COUNT(*) FROM students s JOIN student_photos p
                   ON p.student_id = s.id AND p.is_current = 1 WHERE s.class_id = c.id) AS photo_count
         FROM classes c
-        ORDER BY CASE c.segment WHEN 'Ensino Fundamental II' THEN 0 ELSE 1 END, c.name"""))
+        ORDER BY """ + SEGMENT_ORDER + ", c.name"))
 
 
 @router.get("/students")
@@ -219,7 +219,7 @@ def manifest(class_id: int | None = None, conn=Depends(require_admin)):
     if class_id:
         sql += " AND s.class_id = ?"
         args.append(class_id)
-    sql += " ORDER BY c.segment, c.name, p.student_name COLLATE NOCASE"
+    sql += f" ORDER BY {SEGMENT_ORDER}, c.name, p.student_name COLLATE NOCASE"
     return rows(conn.execute(sql, args))
 
 

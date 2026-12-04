@@ -3,7 +3,7 @@ import {
   clear, api, busy, button, confirmDialog, emptyState, field, h, handleError, openModal, session, toast,
 } from "../core.js";
 
-const SEGMENTS = ["Ensino Fundamental II", "Ensino Médio"];
+const SEGMENTS = ["Educação Infantil", "Ensino Fundamental I", "Ensino Fundamental II", "Ensino Médio"];
 
 function segmentSelect(selected) {
   return h("select", { class: "select" },

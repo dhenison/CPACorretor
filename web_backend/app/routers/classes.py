@@ -5,7 +5,7 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..database import IntegrityError, ensure_admin, get_db, now_iso, one, rows
+from ..database import SEGMENT_ORDER, IntegrityError, ensure_admin, get_db, now_iso, one, rows
 from ..schemas import ClassIn
 from ..security import clean_text, require_pin
 
@@ -15,7 +15,6 @@ DEFAULT_CLASSES = {
     "Ensino Fundamental II": ["6º Ano A", "6º Ano B", "7º Ano A", "7º Ano B", "8º Ano A", "8º Ano B", "9º Ano"],
     "Ensino Médio": ["1º Ano", "2º Ano", "3º Ano"],
 }
-SEGMENT_ORDER = "CASE c.segment WHEN 'Ensino Fundamental II' THEN 0 ELSE 1 END"
 
 LIST_SQL = f"""
 SELECT c.id, c.segment, c.name, c.created_at,

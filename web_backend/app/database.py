@@ -24,12 +24,14 @@ except ImportError:  # pragma: no cover
 IntegrityError = (sqlite3.IntegrityError, *_PG_INTEGRITY)
 
 
+SEGMENTS_SQL = "'Educação Infantil', 'Ensino Fundamental I', 'Ensino Fundamental II', 'Ensino Médio'"
+
 SCHEMA = """
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS classes (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    segment     TEXT    NOT NULL CHECK (segment IN ('Ensino Fundamental II', 'Ensino Médio')),
+    segment     TEXT    NOT NULL CHECK (segment IN ('Educação Infantil', 'Ensino Fundamental I', 'Ensino Fundamental II', 'Ensino Médio')),
     name        TEXT    NOT NULL,
     created_at  TEXT    NOT NULL,
     UNIQUE (segment, name)
@@ -169,7 +171,36 @@ _STUDENT_COLUMNS = {
 }
 
 
+SEGMENT_ORDER = ("CASE c.segment WHEN 'Educação Infantil' THEN 0 WHEN 'Ensino Fundamental I' THEN 1 "
+                 "WHEN 'Ensino Fundamental II' THEN 2 ELSE 3 END")
+
+
+def _migrate_segments(conn: sqlite3.Connection) -> None:
+    """Bancos antigos só aceitavam EF II e Ensino Médio: recria a tabela de turmas com os 4 segmentos."""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'classes'").fetchone()
+    if not row or "Educação Infantil" in row["sql"]:
+        return
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.executescript(f"""
+        BEGIN;
+        CREATE TABLE classes_new (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            segment     TEXT    NOT NULL CHECK (segment IN ({SEGMENTS_SQL})),
+            name        TEXT    NOT NULL,
+            created_at  TEXT    NOT NULL,
+            UNIQUE (segment, name)
+        );
+        INSERT INTO classes_new (id, segment, name, created_at) SELECT id, segment, name, created_at FROM classes;
+        DROP TABLE classes;
+        ALTER TABLE classes_new RENAME TO classes;
+        COMMIT;
+    """)
+    conn.execute("PRAGMA foreign_keys = ON")
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
+    _migrate_segments(conn)
     for table, columns in (("exams", _EXAM_COLUMNS), ("students", _STUDENT_COLUMNS)):
         existing = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
         for name, decl in columns.items():

@@ -42,7 +42,7 @@ def test_full_flow(client):
     assert client.post("/api/classes/seed-default", headers=H).json()["created"] == 0
     classes = client.get("/api/classes", headers=H).json()
     nono = next(c for c in classes if c["name"] == "9º Ano")
-    assert classes[0]["segment"] == "Ensino Fundamental II"
+    assert classes[0]["segment"] == "Ensino Fundamental II"  # padrão CPA: EF II + EM
 
     r = client.post("/api/students/bulk", headers=H, json={
         "class_id": nono["id"],
@@ -238,3 +238,34 @@ def test_cadastro_facial_local(client):
     orphans = client.get("/api/faces/registros?orphans=true", headers=H).json()
     assert len(orphans) == 2 and orphans[0]["student_name"] == "Dhenison Teste"
     assert client.get("/api/faces/manifest", headers=H).json() == []
+
+
+def test_segmentos_infantil_e_fundamental_1(client):
+    for seg, name in (("Educação Infantil", "Jardim II"), ("Ensino Fundamental I", "3º Ano A")):
+        r = client.post("/api/classes", headers=H, json={"segment": seg, "name": name})
+        assert r.status_code == 201, r.text
+    segs = [c["segment"] for c in client.get("/api/classes", headers=H).json()]
+    assert segs[0] == "Educação Infantil" and segs[1] == "Ensino Fundamental I"
+    assert segs.index("Ensino Médio") > segs.index("Ensino Fundamental II")
+    assert client.post("/api/classes", headers=H, json={"segment": "Faculdade", "name": "X"}).status_code == 422
+
+
+def test_banco_antigo_recebe_novos_segmentos(tmp_path):
+    import sqlite3
+    from app import database
+    db = tmp_path / "antigo.db"
+    old = database.SCHEMA.replace(database.SEGMENTS_SQL, "'Ensino Fundamental II', 'Ensino Médio'")
+    with sqlite3.connect(db) as c:
+        c.executescript(old)
+        c.execute("INSERT INTO classes (segment, name, created_at) VALUES ('Ensino Médio', '1º Ano', 'x')")
+        c.execute("INSERT INTO students (student_code, full_name, class_id, created_at) VALUES ('A1', 'Ana', 1, 'x')")
+    orig = database.DB_PATH
+    database.DB_PATH = db
+    try:
+        database.init_db()
+        with database.connect() as c:
+            c.execute("INSERT INTO classes (segment, name, created_at) VALUES ('Educação Infantil', 'Maternal', 'x')")
+            assert c.execute("SELECT class_id FROM students").fetchone()[0] == 1
+            assert c.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        database.DB_PATH = orig

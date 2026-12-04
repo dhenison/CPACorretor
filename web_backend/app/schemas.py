@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Segment = Literal["Ensino Fundamental II", "Ensino Médio"]
+Segment = Literal["Educação Infantil", "Ensino Fundamental I", "Ensino Fundamental II", "Ensino Médio"]
 
 
 class ClassIn(BaseModel):

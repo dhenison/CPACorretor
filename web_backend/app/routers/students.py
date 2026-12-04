@@ -5,7 +5,7 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..database import IntegrityError, ensure_admin, get_db, now_iso, one, rows
+from ..database import SEGMENT_ORDER, IntegrityError, ensure_admin, get_db, now_iso, one, rows
 from ..schemas import StudentBulkIn, StudentIn
 from ..security import clean_text, require_pin
 
@@ -56,7 +56,7 @@ def list_students(class_id: int | None = None, q: str | None = None,
         sql += " AND (s.full_name LIKE ? OR s.student_code LIKE ?)"
         like = f"%{clean_text(q, 60)}%"
         args += [like, like]
-    sql += " ORDER BY c.segment, c.name, s.full_name COLLATE NOCASE"
+    sql += f" ORDER BY {SEGMENT_ORDER}, c.name, s.full_name COLLATE NOCASE"
     return rows(conn.execute(sql, args))
 
 
