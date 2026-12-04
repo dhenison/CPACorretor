@@ -98,6 +98,29 @@ CREATE TABLE IF NOT EXISTS provas (
     updated_at    TEXT    NOT NULL
 );
 
+-- Cadastro Facial (só administrador): todas as fotos ficam guardadas, inclusive as substituídas.
+-- Se o aluno for excluído, a foto continua (student_id vira NULL e os dados ficam copiados aqui).
+CREATE TABLE IF NOT EXISTS student_photos (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id  INTEGER REFERENCES students(id) ON DELETE SET NULL,
+    student_name TEXT   NOT NULL,
+    class_name  TEXT    NOT NULL DEFAULT '',
+    birth_date  TEXT    NOT NULL,
+    file_name   TEXT    NOT NULL,
+    mime        TEXT    NOT NULL DEFAULT 'image/jpeg',
+    width       INTEGER NOT NULL DEFAULT 0,
+    height      INTEGER NOT NULL DEFAULT 0,
+    size_bytes  INTEGER NOT NULL DEFAULT 0,
+    photo       BLOB    NOT NULL,
+    thumb       BLOB,
+    is_current  INTEGER NOT NULL DEFAULT 1,
+    taken_by    TEXT    NOT NULL DEFAULT '',
+    taken_at    TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_photos_student ON student_photos(student_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_photos_one_current ON student_photos(student_id)
+    WHERE is_current = 1 AND student_id IS NOT NULL;
+
 -- Nota das questões subjetivas (lançada pelo professor; não vai para o cartão-resposta).
 CREATE TABLE IF NOT EXISTS subjective_scores (
     exam_id     INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
@@ -140,11 +163,18 @@ _EXAM_COLUMNS = {
 }
 
 
+_STUDENT_COLUMNS = {
+    "birth_date": "TEXT",      # AAAA-MM-DD (Cadastro Facial)
+    "face_code": "TEXT",       # primeiro nome + ddmmaaaa, ex.: dhenison10041988
+}
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
-    existing = {r["name"] for r in conn.execute("PRAGMA table_info(exams)")}
-    for name, decl in _EXAM_COLUMNS.items():
-        if name not in existing:
-            conn.execute(f"ALTER TABLE exams ADD COLUMN {name} {decl}")
+    for table, columns in (("exams", _EXAM_COLUMNS), ("students", _STUDENT_COLUMNS)):
+        existing = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+        for name, decl in columns.items():
+            if name not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
 
 
 def get_db(claims: dict | None = Depends(auth_claims)) -> Iterator[sqlite3.Connection]:
@@ -176,7 +206,7 @@ def one(cur: sqlite3.Cursor) -> dict | None:
 # Cada requisição roda como o professor logado (role ``authenticated`` + claims do token),
 # então as regras de segurança (RLS) do schema cpa valem também para o servidor.
 # =====================================================================
-_TABLES_WITH_ID = ("classes", "students", "exams", "exam_questions", "graded_exams", "provas")
+_TABLES_WITH_ID = ("classes", "students", "exams", "exam_questions", "graded_exams", "provas", "student_photos")
 _INSERT_RE = re.compile(r"^\s*INSERT\s+(OR\s+IGNORE\s+)?INTO\s+(\w+)", re.IGNORECASE)
 _NOCASE_RE = re.compile(r"([\w.]+)\s+COLLATE\s+NOCASE", re.IGNORECASE)
 

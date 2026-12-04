@@ -369,7 +369,8 @@ dialog.modal::backdrop { background: rgba(6, 15, 11, .55); }
   .total-bar { bottom: calc(var(--tabbar-h) + 8px); }
 
   .tabbar {
-    display: grid; grid-template-columns: repeat(6, 1fr);
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(60px, 1fr);
+    overflow-x: auto; scrollbar-width: none;
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
     height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
@@ -550,4 +551,99 @@ dialog.modal::backdrop { background: rgba(6, 15, 11, .55); }
   body.print-prova .prova-body .page-break { border: 0; margin: 0; }
   body.print-prova .prova-body .page-break::after { content: none; }
   body.print-prova .prova-head, body.print-prova .prova-body .answer-line { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* ===================== Cadastro Facial e Registros ===================== */
+.face-avatar {
+  display: inline-grid; place-items: center; flex: none; border-radius: 50%; overflow: hidden;
+  background: var(--av-bg); color: var(--av-fg); font-weight: 700; box-shadow: 0 0 0 3px var(--bg-surface), 0 0 0 4px var(--border);
+}
+.face-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.face-avatar--md { width: 52px; height: 52px; font-size: 18px; }
+.face-avatar--lg { width: 96px; height: 96px; font-size: 30px; }
+.tint-0 { --av-bg: #DCEBE2; --av-fg: #1B4A33; } .tint-1 { --av-bg: #F6F1DC; --av-fg: #6B5A1E; }
+.tint-2 { --av-bg: #FCE5D0; --av-fg: #9A4A0A; } .tint-3 { --av-bg: #E3EEE8; --av-fg: #256145; }
+.tint-4 { --av-bg: #EAE6F2; --av-fg: #4A3F6B; } .tint-5 { --av-bg: #DDEBF0; --av-fg: #245466; }
+[data-theme="dark"] .tint-0 { --av-bg: #1D3628; --av-fg: #A8D3B9; } [data-theme="dark"] .tint-1 { --av-bg: #35301A; --av-fg: #E6D9A0; }
+[data-theme="dark"] .tint-2 { --av-bg: #3A2512; --av-fg: #F3B987; } [data-theme="dark"] .tint-3 { --av-bg: #1B2E25; --av-fg: #8FC2A6; }
+[data-theme="dark"] .tint-4 { --av-bg: #2A2535; --av-fg: #C7BCE3; } [data-theme="dark"] .tint-5 { --av-bg: #18303A; --av-fg: #9CCBDB; }
+
+.face-intro .badge svg { width: 14px; height: 14px; }
+.face-classes { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 6px; margin-top: 12px; scrollbar-width: thin; }
+.face-chip {
+  display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 8px 12px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 14px; cursor: pointer;
+}
+.face-chip[aria-selected="true"] { background: var(--brand-green); border-color: var(--brand-green); color: #fff; }
+.face-chip__count { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--brand-orange-soft); color: var(--brand-orange); }
+.face-chip__count.is-done { background: var(--success-soft); color: var(--success); }
+.face-chip[aria-selected="true"] .face-chip__count { background: rgba(255, 255, 255, .18); color: #fff; }
+
+.face-toolbar { display: grid; grid-template-columns: 1fr auto minmax(180px, 260px); gap: 12px; align-items: center; margin-bottom: 16px; }
+.face-progress { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.face-progress__bar { width: 100%; height: 8px; appearance: none; border: 0; border-radius: 99px; overflow: hidden; background: var(--bg-card-soft); }
+.face-progress__bar::-webkit-progress-bar { background: var(--bg-card-soft); }
+.face-progress__bar::-webkit-progress-value { background: var(--brand-orange); border-radius: 99px; }
+.face-progress__bar::-moz-progress-bar { background: var(--brand-orange); }
+
+.face-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+.face-card {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 18px 10px 14px;
+  border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--text-primary);
+  font: inherit; cursor: pointer; transition: transform .12s, box-shadow .12s;
+}
+.face-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.face-card:focus-visible { outline: 2px solid var(--brand-orange); outline-offset: 2px; }
+.face-card.has-photo .face-avatar { box-shadow: 0 0 0 3px var(--bg-surface), 0 0 0 5px var(--success); }
+.face-card__name { font-weight: 700; font-size: 14px; line-height: 1.25; }
+.face-card__meta { font-size: 12px; color: var(--text-secondary); }
+.face-card .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+.face-card .badge svg { width: 13px; height: 13px; }
+
+dialog.modal.modal--camera { width: min(560px, calc(100% - 24px)); }
+.face-capture { display: flex; flex-direction: column; gap: 12px; }
+.face-capture__head { display: flex; align-items: center; gap: 12px; }
+.face-capture__head > div { flex: 1; min-width: 0; }
+.face-capture__head h2 { margin: 0 !important; font-size: 17px !important; }
+.face-capture__head p { margin: 2px 0 0; }
+.face-filename { display: flex; gap: 6px; align-items: center; margin: -4px 0 0; font-size: 13px; }
+.face-filename svg { width: 16px; height: 16px; flex: none; color: var(--text-secondary); }
+.face-stage {
+  position: relative; width: min(100%, 360px, calc(50vh * 3 / 4)); margin: 0 auto; aspect-ratio: 3 / 4; border-radius: 18px; overflow: hidden;
+  background: #0f1713; color: #cfe0d7;
+}
+.face-stage video, .face-stage__shot { width: 100%; height: 100%; object-fit: cover; display: block; }
+.face-stage video.is-mirrored { transform: scaleX(-1); }
+.face-stage__guide {
+  position: absolute; left: 50%; top: 42%; width: 58%; aspect-ratio: 3 / 4; transform: translate(-50%, -50%);
+  border: 3px dashed rgba(255, 255, 255, .85); border-radius: 50%; box-shadow: 0 0 0 2000px rgba(0, 0, 0, .28); pointer-events: none;
+}
+.face-stage__hint { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; color: #fff; font-size: 13px; font-weight: 600; text-shadow: 0 1px 3px #000; }
+.face-stage__empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 22px; text-align: center; }
+.face-stage__empty svg { width: 54px; height: 54px; opacity: .8; }
+.face-stage__empty img { width: 62%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .7); }
+.face-stage__empty p { margin: 0; font-size: 13px; line-height: 1.45; }
+.face-actions { display: flex; flex-direction: column; gap: 8px; max-width: 360px; width: 100%; margin: 0 auto; }
+
+.reg-toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.reg-toolbar .select { flex: 1; min-width: 200px; }
+.reg-toolbar .check { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
+.reg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+.reg-card { position: relative; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-surface); }
+.reg-card.is-old { opacity: .72; }
+.reg-card__img { position: relative; aspect-ratio: 1; background: var(--bg-card-soft); display: grid; place-items: center; color: var(--text-secondary); }
+.reg-card__img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.reg-card__img svg { width: 40px; height: 40px; }
+.reg-card__img .badge { position: absolute; left: 8px; top: 8px; }
+.reg-card__body { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px; padding-right: 44px; }
+.reg-card__name { font-size: 14px; line-height: 1.25; }
+.reg-card__file { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; color: var(--brand-orange); word-break: break-all; }
+.reg-card > .btn { position: absolute; right: 8px; bottom: 10px; width: 34px; padding: 0; }
+
+@media (max-width: 860px) {
+  dialog.modal.modal--camera { width: 100%; max-width: 100%; height: 100%; max-height: 100%; border-radius: 0; margin: 0; }
+  .face-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .face-toolbar { grid-template-columns: 1fr; }
+  .reg-toolbar { flex-direction: column; align-items: stretch; }
+  .tabbar::-webkit-scrollbar { display: none; }
 }

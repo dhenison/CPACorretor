@@ -216,3 +216,25 @@ def test_provas_editor_and_docx(client):
 
     assert client.delete(f"/api/provas/{copy['id']}", headers=H).json() == {"ok": True}
     assert client.get(f"/api/provas/{copy['id']}", headers=H).status_code == 404
+
+
+def test_cadastro_facial_local(client):
+    import cv2
+    import numpy as np
+    jpg = cv2.imencode(".jpg", np.full((400, 300, 3), 128, np.uint8))[1].tobytes()
+    turma = client.get("/api/faces/classes", headers=H).json()[0]
+    sid = client.post("/api/students", headers=H, json={"class_id": turma["id"], "full_name": "Dhenison Teste"}).json()["id"]
+    assert client.get("/api/faces/classes").status_code == 401
+    r = client.post(f"/api/faces/students/{sid}/photo", headers=H, data={"birth_date": "1988-04-10"},
+                    files={"photo": ("f.jpg", jpg, "image/jpeg"), "thumb": ("t.jpg", jpg, "image/jpeg")})
+    assert r.status_code == 201, r.text
+    assert r.json()["file_name"] == "dhenison10041988.jpg" and r.json()["birth_date"] == "1988-04-10"
+    client.post(f"/api/faces/students/{sid}/photo", headers=H, data={"birth_date": "1988-04-10"},
+                files={"photo": ("f.jpg", jpg, "image/jpeg")})
+    regs = client.get(f"/api/faces/registros?class_id={turma['id']}", headers=H).json()
+    assert len(regs) == 2 and sum(p["is_current"] for p in regs) == 1
+    # Aluno excluído: as fotos continuam guardadas
+    assert client.delete(f"/api/students/{sid}", headers=H).status_code == 200
+    orphans = client.get("/api/faces/registros?orphans=true", headers=H).json()
+    assert len(orphans) == 2 and orphans[0]["student_name"] == "Dhenison Teste"
+    assert client.get("/api/faces/manifest", headers=H).json() == []

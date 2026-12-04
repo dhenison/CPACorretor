@@ -7,6 +7,8 @@ import * as gabarito from "./views/gabarito.js";
 import * as correcao from "./views/correcao.js";
 import * as corrigidas from "./views/corrigidas.js";
 import * as provas from "./views/provas.js";
+import * as facial from "./views/facial.js";
+import * as registros from "./views/registros.js";
 
 const ROUTES = {
   inicio: { title: "Início", icon: "home", view: inicio, tab: false },
@@ -16,14 +18,20 @@ const ROUTES = {
   correcao: { title: "Correção de Prova", short: "Corrigir", icon: "scan", view: correcao },
   corrigidas: { title: "Provas Corrigidas", short: "Corrigidas", icon: "graded", view: corrigidas },
   provas: { title: "Provas", short: "Provas", icon: "doc", view: provas },
+  facial: { title: "Cadastro Facial", short: "Facial", icon: "face", view: facial, admin: true },
+  registros: { title: "Registros de Fotos", short: "Registros", icon: "gallery", view: registros, admin: true },
 };
+
+/** Menus visíveis para quem entrou (Cadastro Facial e Registros: só o administrador). */
+const allowed = () => Object.entries(ROUTES).filter(([, r]) => !r.admin || session.canManage);
 
 const $ = (id) => document.getElementById(id);
 let currentCleanup = null;
 
 function routeFromHash() {
   const [name, ...rest] = location.hash.replace(/^#\/?/, "").split("/");
-  return { name: ROUTES[name] ? name : "inicio", params: rest.map(decodeURIComponent) };
+  const ok = ROUTES[name] && (!ROUTES[name].admin || session.canManage);
+  return { name: ok ? name : "inicio", params: rest.map(decodeURIComponent) };
 }
 
 export function navigate(name, ...params) {
@@ -35,13 +43,13 @@ export function navigate(name, ...params) {
 function buildNav() {
   const side = $("side-nav");
   const tabs = $("tab-nav");
-  clear(side, Object.entries(ROUTES).map(([key, r]) =>
+  clear(side, allowed().map(([key, r]) =>
     h("button", { class: "nav-item", type: "button", dataset: { route: key }, title: r.title },
       icon(r.icon), h("span", { class: "label" }, r.short || r.title))));
-  clear(tabs, Object.entries(ROUTES).filter(([, r]) => r.tab !== false).map(([key, r]) =>
+  clear(tabs, allowed().filter(([, r]) => r.tab !== false).map(([key, r]) =>
     h("button", { class: "tab", type: "button", dataset: { route: key } }, icon(r.icon), r.short)));
-  document.querySelectorAll("[data-route]").forEach((el) =>
-    el.addEventListener("click", () => navigate(el.dataset.route)));
+  [side, tabs].forEach((box) => box.querySelectorAll("[data-route]").forEach((el) =>
+    el.addEventListener("click", () => navigate(el.dataset.route))));
 }
 
 function setTheme(dark) {
@@ -59,6 +67,9 @@ function paintThemeButtons() {
 
 function setupChrome() {
   buildNav();
+  // Logotipos (fora do menu) levam ao Início; os botões do menu ganham o clique em buildNav().
+  document.querySelectorAll(".sidebar__brand[data-route], .topbar__logo[data-route]").forEach((el) =>
+    el.addEventListener("click", () => navigate(el.dataset.route)));
   paintThemeButtons();
   const toggle = () => setTheme(document.documentElement.getAttribute("data-theme") !== "dark");
   $("theme-toggle").addEventListener("click", toggle);
@@ -88,6 +99,7 @@ async function render() {
     if (el.dataset.route === name) el.setAttribute("aria-current", "page");
     else el.removeAttribute("aria-current");
   });
+  document.querySelector(".tab[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (typeof currentCleanup === "function") currentCleanup();
   currentCleanup = null;
   const view = $("view");
@@ -130,6 +142,7 @@ function showLogin(message, form) {
 }
 
 async function showApp() {
+  buildNav();
   $("login").classList.add("hidden");
   $("app").classList.remove("hidden");
   await render();

@@ -199,3 +199,58 @@ def test_full_cloud_flow(client):
     carla = next(s for s in body["created"] if s["full_name"] == "Carla Dias")
     assert client.delete(f"/api/students/{carla['id']}", headers=maria).status_code == 403
     assert client.delete(f"/api/students/{carla['id']}", headers=admin).status_code == 200
+
+
+def _jpeg(w=300, h=400, color=(40, 120, 200)):
+    import cv2
+    import numpy as np
+    img = np.full((h, w, 3), color, np.uint8)
+    return cv2.imencode(".jpg", img)[1].tobytes()
+
+
+def _signin(client, email):
+    r = client.post("/api/auth/signin", json={"email": email, "password": "senha-forte-123"})
+    return _h(r.json()["access_token"])
+
+
+def test_cadastro_facial_admin_only(client):
+    admin = _signin(client, ADMIN_EMAIL)
+    maria = _signin(client, "maria@cpa.invalid")
+    turma = next(c for c in client.get("/api/faces/classes", headers=admin).json() if c["name"] == "9º Ano")
+    # Professor comum não vê nada do Cadastro Facial
+    assert client.get("/api/faces/classes", headers=maria).status_code == 403
+    assert client.get(f"/api/faces/students?class_id={turma['id']}", headers=maria).status_code == 403
+
+    alunos = client.get(f"/api/faces/students?class_id={turma['id']}", headers=admin).json()
+    ana = next(s for s in alunos if s["full_name"] == "Ana Clara Souza")
+    assert ana["has_photo"] is False and ana["thumb"] is None
+    files = {"photo": ("f.jpg", _jpeg(), "image/jpeg"), "thumb": ("t.jpg", _jpeg(80, 80), "image/jpeg")}
+    r = client.post(f"/api/faces/students/{ana['id']}/photo", headers=admin,
+                    data={"birth_date": "2012-04-10", "width": "300", "height": "400"}, files=files)
+    assert r.status_code == 201, r.text
+    assert r.json()["file_name"] == "ana10042012.jpg" and r.json()["thumb"].startswith("data:image/jpeg;base64,")
+    assert client.post(f"/api/faces/students/{ana['id']}/photo", headers=maria,
+                       data={"birth_date": "2012-04-10"}, files=files).status_code == 403
+    # Nova foto não apaga a anterior
+    r = client.post(f"/api/faces/students/{ana['id']}/photo", headers=admin,
+                    data={"birth_date": "2012-04-10"}, files={"photo": ("f.jpg", _jpeg(color=(0, 0, 0)), "image/jpeg")})
+    assert r.status_code == 201
+    regs = client.get(f"/api/faces/registros?class_id={turma['id']}", headers=admin).json()
+    assert [p["is_current"] for p in regs] == [True, False]
+    assert client.get(f"/api/faces/registros/resumo", headers=admin).json()["total"] == 2
+    man = client.get("/api/faces/manifest", headers=admin).json()
+    assert len(man) == 1 and man[0]["file_name"] == "ana10042012.jpg"
+    img = client.get(f"/api/faces/photos/{man[0]['id']}", headers=admin)
+    assert img.status_code == 200 and img.content[:3] == b"\xff\xd8\xff"
+    assert client.get(f"/api/faces/photos/{man[0]['id']}", headers=maria).status_code in (403, 404)
+    # Mesmo nome e data em outro aluno -> _2; arquivo que não é JPEG é recusado
+    other = next(s for s in alunos if s["full_name"] == "Bruno Lima")
+    client.put(f"/api/students/{other['id']}", headers=admin,
+               json={"class_id": turma["id"], "full_name": "Ana Beatriz Lima"})
+    r = client.post(f"/api/faces/students/{other['id']}/photo", headers=admin,
+                    data={"birth_date": "10/04/2012"}, files={"photo": ("f.jpg", _jpeg(), "image/jpeg")})
+    assert r.json()["file_name"] == "ana10042012_2.jpg"
+    assert client.post(f"/api/faces/students/{other['id']}/photo", headers=admin, data={"birth_date": "2012-04-10"},
+                       files={"photo": ("f.png", b"\x89PNG....", "image/png")}).status_code == 422
+    assert client.post(f"/api/faces/students/{other['id']}/photo", headers=admin, data={"birth_date": "31/02/2012"},
+                       files={"photo": ("f.jpg", _jpeg(), "image/jpeg")}).status_code == 422

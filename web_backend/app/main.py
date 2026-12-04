@@ -11,7 +11,7 @@ from .database import init_db
 
 
 def create_app() -> FastAPI:
-    from .routers import account, classes, exams, graded, omr, provas, students, system
+    from .routers import account, classes, exams, faces, graded, omr, provas, students, system
 
     init_db()
     app = FastAPI(title=APP_NAME, version=APP_VERSION, docs_url="/api/docs", redoc_url=None)
@@ -51,7 +51,7 @@ def create_app() -> FastAPI:
     except ImportError:  # pragma: no cover
         pass
 
-    for r in (system.router, account.router, classes.router, students.router, exams.router, omr.router, graded.router, provas.router):
+    for r in (system.router, account.router, classes.router, students.router, exams.router, omr.router, graded.router, provas.router, faces.router):
         app.include_router(r)
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
