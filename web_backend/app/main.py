@@ -38,8 +38,9 @@ def create_app() -> FastAPI:
         @app.exception_handler(psycopg.errors.InsufficientPrivilege)
         async def _forbidden(request, exc):
             from fastapi.responses import JSONResponse
-            return JSONResponse({"detail": "Sem permissão para esta ação. Turmas e alunos são "
-                                           "cadastrados pelo administrador."}, status_code=403)
+            return JSONResponse({"detail": "Sem permissão para esta ação. Turmas e alunos são cadastrados "
+                                           "pelo administrador, e cada professor corrige só as próprias "
+                                           "avaliações."}, status_code=403)
         @app.exception_handler(psycopg.OperationalError)
         async def _db_down(request, exc):
             import re

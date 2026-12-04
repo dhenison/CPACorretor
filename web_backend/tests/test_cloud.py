@@ -254,3 +254,26 @@ def test_cadastro_facial_admin_only(client):
                        files={"photo": ("f.png", b"\x89PNG....", "image/png")}).status_code == 422
     assert client.post(f"/api/faces/students/{other['id']}/photo", headers=admin, data={"birth_date": "31/02/2012"},
                        files={"photo": ("f.jpg", _jpeg(), "image/jpeg")}).status_code == 422
+
+
+def test_admin_corrige_avaliacao_de_outro_professor(client):
+    """O admin corrige a prova da Maria; a Maria vê e pode refazer a correção; o João continua sem acesso."""
+    admin = _signin(client, ADMIN_EMAIL)
+    maria = _signin(client, "maria@cpa.invalid")
+    joao = _signin(client, "joao@cpa.invalid")
+    exam = next(e for e in client.get("/api/exams", headers=maria).json() if e["title"] == "Prova de Ciências")
+    aluno = next(s for s in client.get(f"/api/students?class_id={exam['class_id']}", headers=maria).json()
+                 if s["full_name"] == "Ana Clara Souza")
+    answers = {str(i): "A" for i in range(1, 11)}
+    r = client.post("/api/omr/grades", headers=admin, json={"exam_id": exam["id"], "student_id": aluno["id"],
+                                                            "answers": answers})
+    assert r.status_code == 200, r.text
+    r = client.put(f"/api/graded/exams/{exam['id']}/subjective/{aluno['id']}", headers=admin, json={"score": "1"})
+    assert r.status_code == 200, r.text
+    detail = client.get(f"/api/graded/exams/{exam['id']}", headers=maria).json()
+    assert next(s for s in detail["students"] if s["student_id"] == aluno["id"])["final_score"] is not None
+    r = client.post("/api/omr/grades", headers=maria, json={"exam_id": exam["id"], "student_id": aluno["id"],
+                                                            "answers": answers})
+    assert r.status_code == 200, r.text
+    assert client.post("/api/omr/grades", headers=joao, json={"exam_id": exam["id"], "student_id": aluno["id"],
+                                                              "answers": answers}).status_code in (403, 404)
