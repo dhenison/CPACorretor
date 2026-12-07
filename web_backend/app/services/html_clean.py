@@ -16,7 +16,7 @@ DROP_WITH_CONTENT = {"script", "style", "head", "title", "meta", "link", "iframe
                      "svg", "math", "template", "noscript", "button", "input", "select", "textarea", "form"}
 ALLOWED_CLASSES = {
     "align-left", "align-center", "align-right", "align-justify",
-    "img-w25", "img-w50", "img-w75", "img-w100",
+    "img-w10", "img-w20", "img-w25", "img-w30", "img-w40", "img-w50", "img-w60", "img-w70", "img-w75", "img-w80", "img-w90", "img-w100",
     "q", "q-num", "alt", "answer-line", "page-break", "doc-table",
 }
 _DATA_IMG = re.compile(r"^data:image/(png|jpe?g|gif|webp|bmp);base64,[A-Za-z0-9+/=\s]+$")

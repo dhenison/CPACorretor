@@ -19,8 +19,9 @@ const ALLOWED_TAGS = new Set(["P", "DIV", "BR", "B", "STRONG", "I", "EM", "U", "
   "UL", "OL", "LI", "H1", "H2", "H3", "BLOCKQUOTE", "IMG", "TABLE", "THEAD", "TBODY", "TR", "TD", "TH"]);
 const DROP_TAGS = new Set(["SCRIPT", "STYLE", "HEAD", "TITLE", "META", "LINK", "IFRAME", "OBJECT", "EMBED", "SVG",
   "MATH", "TEMPLATE", "NOSCRIPT", "BUTTON", "INPUT", "SELECT", "TEXTAREA", "FORM"]);
-const ALLOWED_CLASSES = new Set(["align-left", "align-center", "align-right", "align-justify", "img-w25", "img-w50",
-  "img-w75", "img-w100", "q", "q-num", "alt", "answer-line", "page-break", "doc-table"]);
+const ALLOWED_CLASSES = new Set(["align-left", "align-center", "align-right", "align-justify",
+  ...[10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 100].map((w) => `img-w${w}`),
+  "q", "q-num", "alt", "answer-line", "page-break", "doc-table"]);
 const DATA_IMG = /^data:image\/(png|jpe?g|gif|webp|bmp);base64,/i;
 
 /** Converte HTML (salvo ou colado) num fragmento seguro, só com as tags/classes do editor. */
@@ -319,21 +320,132 @@ async function renderEditor(root, provaId, navigate) {
     changed();
   }
 
-  // ---- imagens
+  // ---- imagens: clique na imagem -> barra flutuante (tamanho, alinhar, excluir) + alça para arrastar
+  const IMG_STEPS = [10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 100];
+  const IMG_CLASSES = IMG_STEPS.map((w) => `img-w${w}`);
   let selectedImage = null;
-  const imgTools = h("div", { class: "tb-group tb-group--img hidden" }, h("span", { class: "tb-label" }, "Imagem:"),
-    ...[25, 50, 75, 100].map((w) => tbBtn(`${w}%`, `Largura ${w}% da coluna`, () => {
-      if (!selectedImage) return;
-      selectedImage.classList.remove("img-w25", "img-w50", "img-w75", "img-w100");
-      selectedImage.classList.add(`img-w${w}`);
-      changed();
-    })));
+  const setImgWidth = (img, w) => {
+    img.classList.remove(...IMG_CLASSES);
+    img.classList.add(`img-w${w}`);
+  };
+  const imgWidthOf = (img) => Number((IMG_CLASSES.find((c) => img.classList.contains(c)) || "img-w50").slice(5));
+  const imgLabel = h("span", { class: "img-bar__size" });
+  const imgBtn = (label, title, action, cls = "") => {
+    const b = h("button", { class: `img-bar__btn ${cls}`.trim(), type: "button", title, "aria-label": title },
+      label.startsWith("@") ? icon(label.slice(1)) : label);
+    b.addEventListener("mousedown", (ev) => ev.preventDefault());
+    b.addEventListener("click", (ev) => { ev.stopPropagation(); action(); });
+    return b;
+  };
+  function stepImg(dir) {
+    if (!selectedImage) return;
+    const i = IMG_STEPS.indexOf(imgWidthOf(selectedImage));
+    const next = IMG_STEPS[Math.max(0, Math.min(IMG_STEPS.length - 1, (i < 0 ? 5 : i) + dir))];
+    setImgWidth(selectedImage, next);
+    changed();
+    placeImgBar();
+  }
+  function alignImg(kind) {
+    const p = selectedImage?.closest("p, div");
+    if (!p || p === body) return;
+    p.classList.remove("align-left", "align-center", "align-right", "align-justify");
+    if (kind !== "left") p.classList.add(`align-${kind}`);
+    changed();
+    placeImgBar();
+  }
+  function deleteImage() {
+    const img = selectedImage;
+    if (!img) return;
+    const p = img.closest("p, div");
+    selectImage(null);
+    img.remove();
+    if (p && p !== body && !p.textContent.trim() && !p.querySelector("img")) {
+      if (p.nextElementSibling || p.previousElementSibling) p.remove();
+      else clear(p, h("br"));
+    }
+    if (!body.firstChild) clear(body, h("p", {}, h("br")));
+    changed();
+    toast("Imagem excluída.");
+  }
+  const imgBar = h("div", { class: "img-bar hidden", contenteditable: "false" },
+    imgBtn("−", "Diminuir a imagem", () => stepImg(-1)), imgLabel, imgBtn("+", "Aumentar a imagem", () => stepImg(1)),
+    h("span", { class: "img-bar__sep" }),
+    ...[25, 50, 75, 100].map((w) => imgBtn(`${w}%`, `Largura ${w}% da coluna`, () => {
+      setImgWidth(selectedImage, w); changed(); placeImgBar();
+    })),
+    h("span", { class: "img-bar__sep" }),
+    imgBtn("@alignLeft", "Imagem à esquerda", () => alignImg("left")),
+    imgBtn("@alignCenter", "Imagem centralizada", () => alignImg("center")),
+    imgBtn("@alignRight", "Imagem à direita", () => alignImg("right")),
+    h("span", { class: "img-bar__sep" }),
+    imgBtn("@trash", "Excluir imagem (tecla Delete)", deleteImage, "img-bar__btn--danger"));
+  const imgHandle = h("span", { class: "img-handle hidden", title: "Arraste para redimensionar", contenteditable: "false" });
+
+  function placeImgBar() {
+    if (!selectedImage || !selectedImage.isConnected) { selectImage(null); return; }
+    const pr = page.getBoundingClientRect();
+    const r = selectedImage.getBoundingClientRect();
+    imgLabel.textContent = `${imgWidthOf(selectedImage)}%`;
+    const barW = imgBar.offsetWidth || 420;
+    let left = r.left - pr.left + r.width / 2 - barW / 2;
+    left = Math.max(4, Math.min(pr.width - barW - 4, left));
+    // Acima da imagem; se a barra de ferramentas fixa cobriria, vai para baixo da imagem.
+    const tb = document.querySelector(".prova-toolbar")?.getBoundingClientRect();
+    const barH = imgBar.offsetHeight || 42;
+    const fitsAbove = r.top - barH - 8 > Math.max(tb ? tb.bottom : 0, 0);
+    imgBar.style.left = `${left}px`;
+    imgBar.style.top = `${fitsAbove ? r.top - pr.top - barH - 8 : r.bottom - pr.top + 10}px`;
+    imgHandle.style.left = `${r.right - pr.left - 7}px`;
+    imgHandle.style.top = `${r.bottom - pr.top - 7}px`;
+  }
   function selectImage(img) {
     body.querySelectorAll("img.is-selected").forEach((i) => i.classList.remove("is-selected"));
     selectedImage = img;
     if (img) img.classList.add("is-selected");
-    imgTools.classList.toggle("hidden", !img);
+    imgBar.classList.toggle("hidden", !img);
+    imgHandle.classList.toggle("hidden", !img);
+    if (img) placeImgBar();
   }
+  // Arrastar a alça: a largura acompanha o mouse/dedo e encaixa em 10%, 20%, 25%... 100% da coluna.
+  imgHandle.addEventListener("pointerdown", (ev) => {
+    if (!selectedImage) return;
+    ev.preventDefault();
+    imgHandle.setPointerCapture(ev.pointerId);
+    const img = selectedImage;
+    const colW = (img.closest("p, div, td") || body).getBoundingClientRect().width || 1;
+    const startX = ev.clientX;
+    const startW = img.getBoundingClientRect().width;
+    const centered = img.closest(".align-center") ? 2 : 1;
+    const move = (e) => {
+      const pct = ((startW + (e.clientX - startX) * centered) / colW) * 100;
+      const snap = IMG_STEPS.reduce((a, b) => (Math.abs(b - pct) < Math.abs(a - pct) ? b : a));
+      if (snap !== imgWidthOf(img)) { setImgWidth(img, snap); placeImgBar(); }
+    };
+    const up = () => {
+      imgHandle.removeEventListener("pointermove", move);
+      imgHandle.removeEventListener("pointerup", up);
+      imgHandle.removeEventListener("pointercancel", up);
+      changed();
+    };
+    imgHandle.addEventListener("pointermove", move);
+    imgHandle.addEventListener("pointerup", up);
+    imgHandle.addEventListener("pointercancel", up);
+  });
+  body.addEventListener("keydown", (ev) => {
+    if (selectedImage && (ev.key === "Delete" || ev.key === "Backspace")) {
+      ev.preventDefault();
+      deleteImage();
+    } else if (selectedImage && ev.key === "Escape") {
+      selectImage(null);
+    } else if (selectedImage && !ev.ctrlKey && !ev.metaKey && ev.key.length === 1) {
+      selectImage(null);
+    }
+  });
+  window.addEventListener("resize", placeImgBar);
+  window.addEventListener("scroll", placeImgBar, { passive: true });
+  body.addEventListener("input", () => { if (selectedImage) placeImgBar(); });
+  const imgTools = h("span", { class: "hidden" });   // (barra antiga substituída pela barra flutuante)
+  page.append(imgBar, imgHandle);
   const PLACEHOLDER = "Digite o enunciado da questão.";
   body.addEventListener("click", (ev) => {
     selectImage(ev.target.tagName === "IMG" ? ev.target : null);
@@ -586,6 +698,8 @@ async function renderEditor(root, provaId, navigate) {
     document.removeEventListener("selectionchange", onSelection);
     window.removeEventListener("afterprint", afterPrint);
     window.removeEventListener("beforeunload", beforeUnload);
+    window.removeEventListener("resize", placeImgBar);
+    window.removeEventListener("scroll", placeImgBar);
     if (dirty && (prova || body.textContent.trim())) save();
   };
 }

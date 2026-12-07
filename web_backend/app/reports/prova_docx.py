@@ -32,7 +32,7 @@ ALIGN = {
     "align-left": WD_ALIGN_PARAGRAPH.LEFT, "align-center": WD_ALIGN_PARAGRAPH.CENTER,
     "align-right": WD_ALIGN_PARAGRAPH.RIGHT, "align-justify": WD_ALIGN_PARAGRAPH.JUSTIFY,
 }
-IMG_WIDTH = {"img-w25": 0.25, "img-w50": 0.5, "img-w75": 0.75, "img-w100": 1.0}
+IMG_WIDTH = {f"img-w{w}": w / 100 for w in (10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 100)}
 BLOCK_TAGS = {"p", "div", "h1", "h2", "h3", "li", "blockquote"}
 
 
