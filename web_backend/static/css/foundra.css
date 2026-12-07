@@ -481,9 +481,12 @@ dialog.modal::backdrop { background: rgba(6, 15, 11, .55); }
 .tb-label { font-size: 12px; color: var(--text-secondary); margin: 0 4px; }
 
 .prova-scroll { overflow-x: auto; padding: 6px 2px 24px; }
+/* Folhas A4 empilhadas: o fundo desenha uma folha branca a cada 297 mm, com 10 mm de espaço entre elas. */
 .prova-page {
-  width: 210mm; min-height: 297mm; margin: 0 auto; padding: 12.7mm; box-sizing: border-box;
-  background: #fff; color: #000; box-shadow: 0 6px 24px rgba(0, 0, 0, .16); border-radius: 2px;
+  --page-gap: 10mm;
+  width: 210mm; min-height: 297mm; margin: 0 auto; padding: 12.7mm; box-sizing: border-box; color: #000;
+  background: repeating-linear-gradient(to bottom, #fff 0, #fff 297mm, transparent 297mm, transparent calc(297mm + var(--page-gap)));
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, .18));
 }
 .prova-head {
   width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 5mm;
@@ -501,11 +504,21 @@ dialog.modal::backdrop { background: rgba(6, 15, 11, .55); }
 .ph-fill--sm { flex: 0 0 36px; }
 
 .prova-body {
-  min-height: 200mm; outline: none; font-family: "Times New Roman", Tinos, "Liberation Serif", serif;
+  outline: none; font-family: "Times New Roman", Tinos, "Liberation Serif", serif;
   font-size: 12pt; line-height: 1.2; color: #000; caret-color: #000; overflow-wrap: break-word;
 }
-.prova-body:focus { box-shadow: inset 0 0 0 1px rgba(232, 122, 30, .25); }
-.prova-body.cols-2 { column-count: 2; column-gap: 12.7mm; }
+.prova-sheet {
+  position: relative; box-sizing: border-box; overflow: hidden; overflow: clip; margin-bottom: 1mm;
+  column-count: 1; column-gap: 12.7mm; column-fill: auto;
+}
+.prova-body.cols-2 .prova-sheet { column-count: 2; }
+/* da 2ª folha em diante: margem inferior da folha anterior + espaço entre folhas + margem superior */
+.prova-sheet + .prova-sheet { margin-top: calc(25.4mm + var(--page-gap)); }
+.prova-sheet + .prova-sheet::before {
+  content: attr(data-page); position: absolute; top: calc(-12.7mm - var(--page-gap) / 2); right: 0; transform: translateY(-50%);
+  font: 600 11px/1 "Segoe UI", Arial, sans-serif; color: #8a9a92; letter-spacing: .02em;
+}
+.prova-body:focus .prova-sheet { box-shadow: 0 0 0 1px rgba(232, 122, 30, .18); }
 .prova-body p, .prova-body div { margin: 0 0 2pt; }
 .prova-body .q { margin-top: 8pt; break-after: avoid; }
 .prova-body .alt { padding-left: 5mm; }
@@ -516,7 +529,7 @@ dialog.modal::backdrop { background: rgba(6, 15, 11, .55); }
 .prova-body font[size="3"] { font-size: 12pt; } .prova-body font[size="4"] { font-size: 14pt; }
 .prova-body font[size="5"] { font-size: 18pt; } .prova-body font[size="6"] { font-size: 24pt; } .prova-body font[size="7"] { font-size: 32pt; }
 .prova-body .align-center { text-align: center; } .prova-body .align-right { text-align: right; } .prova-body .align-justify { text-align: justify; }
-.prova-body img { max-width: 100%; height: auto; display: inline-block; vertical-align: middle; cursor: pointer; }
+.prova-body img { max-width: 100%; max-height: 230mm; object-fit: contain; height: auto; display: inline-block; vertical-align: middle; cursor: pointer; }
 .prova-body img.img-w10 { width: 10%; }
 .prova-body img.img-w20 { width: 20%; }
 .prova-body img.img-w25 { width: 25%; }
@@ -532,7 +545,7 @@ dialog.modal::backdrop { background: rgba(6, 15, 11, .55); }
 .prova-body img.is-selected { outline: 2px solid var(--brand-orange); outline-offset: 2px; }
 .prova-body table { width: 100%; border-collapse: collapse; margin: 4pt 0; break-inside: avoid; }
 .prova-body td, .prova-body th { border: 1px solid #000; padding: 2px 5px; vertical-align: top; min-width: 20px; }
-.prova-body .page-break { break-after: page; height: 0; margin: 10px 0; border-top: 1px dashed #b0b0b0; position: relative; }
+.prova-body .page-break { height: 0; margin: 10px 0; border-top: 1px dashed #b0b0b0; position: relative; }
 .prova-body .page-break::after {
   content: "quebra de página"; position: absolute; left: 50%; top: -9px; transform: translateX(-50%);
   background: #fff; color: #888; font: 11px/16px sans-serif; padding: 0 6px;
@@ -555,8 +568,11 @@ dialog.modal::backdrop { background: rgba(6, 15, 11, .55); }
   body.print-prova .prova-editor, body.print-prova .prova-layout, body.print-prova .prova-main,
   body.print-prova .prova-scroll { display: block !important; margin: 0 !important; padding: 0 !important;
     max-width: none !important; width: auto !important; overflow: visible !important; box-shadow: none !important; }
-  body.print-prova .prova-page { width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.print-prova .prova-page { width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; background: none; filter: none; }
   body.print-prova .prova-body { min-height: 0; box-shadow: none !important; }
+  body.print-prova .prova-sheet { box-shadow: none !important; margin: 0 0 1mm; }
+  body.print-prova .prova-sheet + .prova-sheet { margin-top: 0; break-before: page; }
+  body.print-prova .prova-sheet::before { content: none; }
   body.print-prova .prova-body img.is-selected { outline: 0; }
   body.print-prova .prova-body .page-break { border: 0; margin: 0; }
   body.print-prova .prova-body .page-break::after { content: none; }

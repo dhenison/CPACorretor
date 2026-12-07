@@ -224,16 +224,108 @@ async function renderEditor(root, provaId, navigate) {
   }
 
   // ---- corpo editável
+  // O conteúdo fica em "folhas" (section.prova-sheet), uma por página A4. Ao passar do fim da página,
+  // o paginador leva os blocos para a folha seguinte. O cabeçalho só existe na primeira página.
   const body = h("div", { class: "prova-body", contenteditable: "true", spellcheck: "true", lang: "pt-BR",
     role: "textbox", "aria-multiline": "true", "aria-label": "Conteúdo da prova" });
-  body.append(sanitize(prova?.content_html || ""));
-  if (!body.textContent.trim() && !body.querySelector("img")) clear(body, h("p", {}, h("br")));
+  const newSheet = () => h("section", { class: "prova-sheet" });
+  const isSheet = (n) => n && n.nodeType === 1 && n.classList.contains("prova-sheet");
+  const sheetsOf = () => [...body.children].filter(isSheet);
+  const lastSheet = () => sheetsOf().pop() || body.appendChild(newSheet());
+  {
+    const first = newSheet();
+    first.append(sanitize(prova?.content_html || ""));
+    if (!first.textContent.trim() && !first.querySelector("img")) clear(first, h("p", {}, h("br")));
+    body.append(first);
+  }
   const page = h("div", { class: "prova-page" }, head, body);
   const setColumns = (n) => {
     columns = n;
     body.classList.toggle("cols-2", n === 2);
     colBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(i + 1 === n)));
+    schedulePaginate(0);
   };
+
+  // ---- paginação automática
+  const MM = 96 / 25.4;                 // px por milímetro (CSS)
+  const CONTENT_MM = 297 - 2 * 12.7;    // altura útil da folha A4 com as margens do modelo
+  const SLACK_MM = 1;                   // folga para a impressão nunca empurrar 1 linha para outra página
+  const INLINE = /^(#text|B|STRONG|I|EM|U|SUB|SUP|FONT|SPAN|BR|IMG|A)$/i;
+  let paginateTimer = null;
+  function schedulePaginate(delay = 250) {
+    clearTimeout(paginateTimer);
+    paginateTimer = setTimeout(paginate, delay);
+  }
+  function normalizeSheets() {
+    // Tudo dentro de folhas; texto solto vira parágrafo; folhas vazias somem (menos a primeira).
+    let prev = null;
+    for (const node of [...body.childNodes]) {
+      if (isSheet(node)) { prev = node; continue; }
+      if (node.nodeType === 3 && !node.textContent.trim()) { node.remove(); continue; }
+      if (!prev) { prev = newSheet(); body.insertBefore(prev, node); }
+      prev.append(node);
+    }
+    if (!sheetsOf().length) body.append(newSheet());
+    for (const sheet of sheetsOf()) {
+      let wrap = null;
+      for (const node of [...sheet.childNodes]) {
+        const inline = node.nodeType === 3 || (node.nodeType === 1 && INLINE.test(node.tagName));
+        if (!inline) { wrap = null; continue; }
+        if (node.nodeType === 3 && !node.textContent.trim() && !wrap) { node.remove(); continue; }
+        if (!wrap) { wrap = document.createElement("p"); sheet.insertBefore(wrap, node); }
+        wrap.append(node);
+      }
+    }
+    const all = sheetsOf();
+    all.slice(1).forEach((sh) => { if (!sh.firstChild) sh.remove(); });
+    const first = sheetsOf()[0];
+    if (!first.firstChild) first.append(h("p", {}, h("br")));
+  }
+  function sheetHeightPx(index) {
+    const headPx = index === 0 ? head.getBoundingClientRect().height + 5 * MM : 0;
+    return Math.max(40 * MM, (CONTENT_MM - SLACK_MM) * MM - headPx);
+  }
+  // Um bloco "transborda" quando cai numa coluna extra, à direita da folha (column-fill: auto + altura fixa).
+  const overflows = (sheet, el) => {
+    const right = sheet.getBoundingClientRect().right;
+    return [...el.getClientRects()].some((r) => r.width > 0 && r.left >= right - 1);
+  };
+  const endsWithBreak = (sheet) => sheet.lastElementChild?.classList.contains("page-break");
+  function paginate() {
+    if (!body.isConnected) return;
+    const sel = document.getSelection();
+    const keep = sel.rangeCount && body.contains(sel.anchorNode)
+      ? [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset] : null;
+    normalizeSheets();
+    let sheets = sheetsOf();
+    for (let i = 0; i < sheets.length; i++) {
+      const sheet = sheets[i];
+      sheet.scrollLeft = 0;
+      sheet.style.height = `${sheetHeightPx(i)}px`;
+      let next = sheets[i + 1];
+      // 1) puxa blocos da folha seguinte enquanto couberem
+      while (next && next.firstElementChild && !endsWithBreak(sheet)) {
+        const el = next.firstElementChild;
+        sheet.append(el);
+        if (overflows(sheet, el)) { next.prepend(el); break; }
+      }
+      if (next && !next.firstChild) { next.remove(); sheets = sheetsOf(); next = sheets[i + 1]; }
+      // 2) empurra para a folha seguinte o que passou do fim da página (ou vem depois de uma quebra manual)
+      const kids = [...sheet.children];
+      let cut = kids.findIndex((el, k) => (k > 0 && overflows(sheet, el)) || (k > 0 && kids[k - 1].classList.contains("page-break")));
+      if (cut > 0) {
+        if (!next) { next = newSheet(); sheet.after(next); sheets = sheetsOf(); }
+        next.prepend(...kids.slice(cut));
+      }
+    }
+    sheetsOf().forEach((sh, i) => { sh.dataset.page = `Página ${i + 1} de ${sheetsOf().length}`; });
+    if (keep && keep[0].isConnected && keep[2].isConnected) {
+      try { sel.setBaseAndExtent(keep[0], keep[1], keep[2], keep[3]); } catch { /* seleção mudou */ }
+    }
+    if (selectedImage) placeImgBar();
+  }
+  body.addEventListener("load", () => schedulePaginate(50), true);   // imagem terminou de carregar
+
   setColumns(columns);
   colBtns.forEach((b, i) => b.addEventListener("click", () => { setColumns(i + 1); changed(); }));
 
@@ -273,14 +365,14 @@ async function renderEditor(root, provaId, navigate) {
     const nodes = [...tpl.content.childNodes];
     const sel = document.getSelection();
     let anchor = sel.rangeCount ? sel.getRangeAt(0).startContainer : null;
-    while (anchor && anchor.parentNode !== body) anchor = anchor.parentNode;
+    while (anchor && !isSheet(anchor.parentNode)) anchor = anchor.parentNode;
     const isEmpty = (el) => el && el.nodeType === 1 && el.tagName === "P" && !el.textContent.trim() && !el.querySelector("img");
     if (anchor && isEmpty(anchor)) {
       anchor.replaceWith(...nodes);
     } else if (anchor) {
       anchor.after(...nodes);
     } else {
-      body.append(...nodes);
+      lastSheet().append(...nodes);
     }
     const last = nodes[nodes.length - 1];
     const r = document.createRange();
@@ -363,7 +455,7 @@ async function renderEditor(root, provaId, navigate) {
       if (p.nextElementSibling || p.previousElementSibling) p.remove();
       else clear(p, h("br"));
     }
-    if (!body.firstChild) clear(body, h("p", {}, h("br")));
+    if (!body.querySelector("p, li, td, img, table")) clear(body, h("p", {}, h("br")));
     changed();
     toast("Imagem excluída.");
   }
@@ -527,9 +619,9 @@ async function renderEditor(root, provaId, navigate) {
     for (let i = 0; i < nObj; i++) html += objectiveHtml(n++, Number(qAlts.value));
     for (let i = 0; i < nSubj; i++) html += subjectiveHtml(n++, Math.max(1, Math.min(30, Number(qLines.value) || 5)));
     // se o corpo está vazio, substitui; senão insere ao final
-    if (!body.textContent.trim() && !body.querySelector("img")) clear(body);
+    if (!body.textContent.trim() && !body.querySelector("img")) clear(body, newSheet());
     const range = document.createRange();
-    range.selectNodeContents(body);
+    range.selectNodeContents(lastSheet().lastElementChild || lastSheet());
     range.collapse(false);
     savedRange = range;
     insertBlocks(`${html}<p><br></p>`);
@@ -606,6 +698,7 @@ async function renderEditor(root, provaId, navigate) {
   function payload() {
     const clone = body.cloneNode(true);
     clone.querySelectorAll(".is-selected").forEach((el) => el.classList.remove("is-selected"));
+    clone.querySelectorAll(".prova-sheet").forEach((sh) => sh.replaceWith(...sh.childNodes));
     return {
       teacher_name: fTeacher.value, class_label: fClass.value, subject: fSubject.value,
       test_date: fDate.value || null, total_value: fValue.value, columns, content_html: clone.innerHTML,
@@ -613,6 +706,7 @@ async function renderEditor(root, provaId, navigate) {
   }
   function changed() {
     paintHeader();
+    schedulePaginate();
     dirty = true;
     status.textContent = "Alterações não salvas...";
     clearTimeout(timer);
@@ -691,6 +785,8 @@ async function renderEditor(root, provaId, navigate) {
     h("div", { class: "prova-layout" }, side,
       h("div", { class: "prova-main" }, toolbar, h("div", { class: "prova-scroll" }, page)))));
   if (!provaId) { dirty = true; }
+  paginate();
+  if (document.fonts?.ready) document.fonts.ready.then(() => schedulePaginate(0));
 
   const beforeUnload = (ev) => { if (dirty) { ev.preventDefault(); ev.returnValue = ""; } };
   window.addEventListener("beforeunload", beforeUnload);
@@ -700,6 +796,7 @@ async function renderEditor(root, provaId, navigate) {
     window.removeEventListener("beforeunload", beforeUnload);
     window.removeEventListener("resize", placeImgBar);
     window.removeEventListener("scroll", placeImgBar);
+    clearTimeout(paginateTimer);
     if (dirty && (prova || body.textContent.trim())) save();
   };
 }
