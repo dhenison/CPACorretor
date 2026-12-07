@@ -19,6 +19,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Mm, Pt
+from docx.text.paragraph import Paragraph
 from lxml import html as lxml_html
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "modelo_prova.docx"
@@ -342,10 +343,42 @@ def _table_borders(table) -> None:
     tbl_pr.append(borders)
 
 
-def build_prova_docx(header: ProvaHeader, content_html: str, columns: int = 1) -> bytes:
+def _twips(mm: float) -> str:
+    return str(int(round(mm / 25.4 * 1440)))
+
+
+def _set_margins(sect, top_mm: float, bottom_mm: float) -> None:
+    mar = sect.find(qn("w:pgMar"))
+    if mar is None:
+        mar = OxmlElement("w:pgMar")
+        sect.append(mar)
+    mar.set(qn("w:top"), _twips(top_mm))
+    mar.set(qn("w:bottom"), _twips(bottom_mm))
+
+
+def _apply_spacing(doc, spacing: dict) -> None:
+    """Página 1 = seção do cabeçalho; demais páginas = seção do corpo (contínua)."""
+    body = doc.element.body
+    first = next(el for el in body.iterchildren()
+                 if el.tag == qn("w:p") and el.find(".//" + qn("w:sectPr")) is not None)
+    head_sect = first.find(".//" + qn("w:sectPr"))
+    _set_margins(head_sect, spacing["p1_top"], spacing["p1_bottom"])
+    _set_margins(body.find(qn("w:sectPr")), spacing["pn_top"], spacing["pn_bottom"])
+    # espaço entre o cabeçalho e o conteúdo
+    pf = Paragraph(first, doc._body).paragraph_format
+    pf.space_after = Mm(spacing["p1_gap"])
+    pf.space_before = Pt(0)
+
+
+DEFAULT_SPACING = {"p1_top": 12.7, "p1_gap": 5.0, "p1_bottom": 12.7, "pn_top": 12.7, "pn_bottom": 12.7}
+
+
+def build_prova_docx(header: ProvaHeader, content_html: str, columns: int = 1,
+                     spacing: dict | None = None) -> bytes:
     doc = Document(str(TEMPLATE))
     _fill_header(doc, header)
     _clear_body(doc)
+    _apply_spacing(doc, {**DEFAULT_SPACING, **(spacing or {})})
     columns = 2 if columns == 2 else 1
     _set_columns(doc, columns)
     col_mm = PAGE_TEXT_WIDTH_MM if columns == 1 else (PAGE_TEXT_WIDTH_MM - COLUMN_GAP_MM) / 2

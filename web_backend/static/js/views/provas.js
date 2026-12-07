@@ -190,6 +190,16 @@ async function renderEditor(root, provaId, navigate) {
   const fValue = h("input", { class: "input", maxlength: 12, inputmode: "decimal", value: prova?.total_value ?? "",
     placeholder: "Ex.: 7,0" });
   let columns = prova?.columns === 2 ? 2 : 1;
+  // ---- espaçamento das folhas (mm). Página 1 tem o cabeçalho; as demais só o conteúdo.
+  const SPACING_DEFAULT = { p1_top: 12.7, p1_gap: 5, p1_bottom: 12.7, pn_top: 12.7, pn_bottom: 12.7 };
+  const SPACING_LIMITS = { p1_top: [5, 40], p1_gap: [0, 30], p1_bottom: [5, 40], pn_top: [5, 40], pn_bottom: [5, 40] };
+  const spacing = { ...SPACING_DEFAULT, ...(prova?.spacing || {}) };
+  const spacingInputs = {};
+  for (const key of Object.keys(SPACING_DEFAULT)) {
+    const [min, max] = SPACING_LIMITS[key];
+    spacingInputs[key] = h("input", { class: "input", type: "number", min, max, step: "0.5", inputmode: "decimal",
+      value: String(spacing[key]) });
+  }
   const colBtns = [1, 2].map((n) => h("button", { class: "seg__btn", type: "button", "aria-pressed": String(columns === n) },
     n === 1 ? "1 coluna" : "2 colunas"));
 
@@ -239,6 +249,10 @@ async function renderEditor(root, provaId, navigate) {
     body.append(first);
   }
   const page = h("div", { class: "prova-page" }, head, body);
+  function applySpacing() {
+    for (const [key, val] of Object.entries(spacing)) page.style.setProperty(`--${key.replace("_", "-")}`, `${val}mm`);
+  }
+  applySpacing();
   const setColumns = (n) => {
     columns = n;
     body.classList.toggle("cols-2", n === 2);
@@ -248,7 +262,7 @@ async function renderEditor(root, provaId, navigate) {
 
   // ---- paginação automática
   const MM = 96 / 25.4;                 // px por milímetro (CSS)
-  const CONTENT_MM = 297 - 2 * 12.7;    // altura útil da folha A4 com as margens do modelo
+  const PAGE_MM = 297;                  // altura da folha A4
   const SLACK_MM = 1;                   // folga para a impressão nunca empurrar 1 linha para outra página
   const INLINE = /^(#text|B|STRONG|I|EM|U|SUB|SUP|FONT|SPAN|BR|IMG|A)$/i;
   let paginateTimer = null;
@@ -282,8 +296,11 @@ async function renderEditor(root, provaId, navigate) {
     if (!first.firstChild) first.append(h("p", {}, h("br")));
   }
   function sheetHeightPx(index) {
-    const headPx = index === 0 ? head.getBoundingClientRect().height + 5 * MM : 0;
-    return Math.max(40 * MM, (CONTENT_MM - SLACK_MM) * MM - headPx);
+    const usefulMm = index === 0
+      ? PAGE_MM - spacing.p1_top - spacing.p1_bottom - spacing.p1_gap
+      : PAGE_MM - spacing.pn_top - spacing.pn_bottom;
+    const headPx = index === 0 ? head.getBoundingClientRect().height : 0;
+    return Math.max(30 * MM, (usefulMm - SLACK_MM) * MM - headPx);
   }
   // Um bloco "transborda" quando cai numa coluna extra, à direita da folha (column-fill: auto + altura fixa).
   const overflows = (sheet, el) => {
@@ -325,6 +342,14 @@ async function renderEditor(root, provaId, navigate) {
     if (selectedImage) placeImgBar();
   }
   body.addEventListener("load", () => schedulePaginate(50), true);   // imagem terminou de carregar
+  // O logo do cabeçalho carrega depois da 1ª paginação: sem isto a página 1 ficava alta demais e o texto passava do fim.
+  head.querySelector("img").addEventListener("load", () => schedulePaginate(0));
+  let headHeight = 0;
+  const headObserver = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+    const hh = Math.round(head.getBoundingClientRect().height);
+    if (hh !== headHeight) { headHeight = hh; schedulePaginate(0); }
+  }) : null;
+  headObserver?.observe(head);
 
   setColumns(columns);
   colBtns.forEach((b, i) => b.addEventListener("click", () => { setColumns(i + 1); changed(); }));
@@ -702,6 +727,7 @@ async function renderEditor(root, provaId, navigate) {
     return {
       teacher_name: fTeacher.value, class_label: fClass.value, subject: fSubject.value,
       test_date: fDate.value || null, total_value: fValue.value, columns, content_html: clone.innerHTML,
+      spacing: { ...spacing },
     };
   }
   function changed() {
@@ -737,6 +763,27 @@ async function renderEditor(root, provaId, navigate) {
   }
   body.addEventListener("input", changed);
   [fTeacher, fClass, fDate, fSubject, fValue].forEach((el) => el.addEventListener("input", changed));
+  for (const [key, input] of Object.entries(spacingInputs)) {
+    const read = (commit) => {
+      const [min, max] = SPACING_LIMITS[key];
+      const raw = parseFloat(String(input.value).replace(",", "."));
+      if (Number.isNaN(raw)) { if (commit) input.value = String(spacing[key]); return; }
+      const val = Math.min(max, Math.max(min, Math.round(raw * 10) / 10));
+      if (commit) input.value = String(val);
+      if (val === spacing[key]) return;
+      spacing[key] = val;
+      applySpacing();
+      changed();
+    };
+    input.addEventListener("input", () => read(false));
+    input.addEventListener("change", () => read(true));
+  }
+  const spacingReset = button("Restaurar padrão", { icon: "refresh", variant: "ghost", onclick: () => {
+    Object.assign(spacing, SPACING_DEFAULT);
+    for (const [key, input] of Object.entries(spacingInputs)) input.value = String(spacing[key]);
+    applySpacing();
+    changed();
+  } });
 
   // ---- exportar
   const docxBtn = button("Word (.docx)", { icon: "download", variant: "ghost" });
@@ -770,6 +817,17 @@ async function renderEditor(root, provaId, navigate) {
       field("Valor (pontos)", fValue, "pv-value"),
       h("div", { class: "field" }, h("label", {}, "Diagramação"), h("div", { class: "seg" }, colBtns))),
     h("section", { class: "card stack mt" },
+      h("h2", { class: "card__title" }, "Espaçamento das páginas"),
+      h("p", { class: "muted small" }, "Medidas em milímetros. Diminua as margens para caber mais conteúdo; aumente se a impressora cortar o texto."),
+      h("h3", { class: "prova-side__sub" }, "Página 1 (com cabeçalho)"),
+      h("div", { class: "grid grid--2" }, field("Margem superior", spacingInputs.p1_top, "pv-p1-top"),
+        field("Margem inferior", spacingInputs.p1_bottom, "pv-p1-bottom")),
+      field("Espaço depois do cabeçalho", spacingInputs.p1_gap, "pv-p1-gap"),
+      h("h3", { class: "prova-side__sub" }, "Demais páginas"),
+      h("div", { class: "grid grid--2" }, field("Margem superior", spacingInputs.pn_top, "pv-pn-top"),
+        field("Margem inferior", spacingInputs.pn_bottom, "pv-pn-bottom")),
+      spacingReset),
+    h("section", { class: "card stack mt" },
       h("h2", { class: "card__title" }, "Gerar questões"),
       h("div", { class: "grid grid--2" }, field("Objetivas", qObj, "pv-qobj"), field("Alternativas", qAlts, "pv-qalts")),
       h("div", { class: "grid grid--2" }, field("Subjetivas", qSubj, "pv-qsubj"), field("Linhas por subjetiva", qLines, "pv-qlines")),
@@ -797,6 +855,7 @@ async function renderEditor(root, provaId, navigate) {
     window.removeEventListener("resize", placeImgBar);
     window.removeEventListener("scroll", placeImgBar);
     clearTimeout(paginateTimer);
+    headObserver?.disconnect();
     if (dirty && (prova || body.textContent.trim())) save();
   };
 }

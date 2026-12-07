@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS provas (
     total_value   TEXT    NOT NULL DEFAULT '',
     columns       INTEGER NOT NULL DEFAULT 1 CHECK (columns IN (1, 2)),
     content_html  TEXT    NOT NULL DEFAULT '',
+    spacing       TEXT    NOT NULL DEFAULT '',
     created_at    TEXT    NOT NULL,
     updated_at    TEXT    NOT NULL
 );
@@ -171,6 +172,11 @@ _STUDENT_COLUMNS = {
 }
 
 
+_PROVA_COLUMNS = {
+    "spacing": "TEXT NOT NULL DEFAULT ''",   # JSON com as margens da página 1 e das demais (mm)
+}
+
+
 SEGMENT_ORDER = ("CASE c.segment WHEN 'Educação Infantil' THEN 0 WHEN 'Ensino Fundamental I' THEN 1 "
                  "WHEN 'Ensino Fundamental II' THEN 2 ELSE 3 END")
 
@@ -201,7 +207,7 @@ def _migrate_segments(conn: sqlite3.Connection) -> None:
 
 def _migrate(conn: sqlite3.Connection) -> None:
     _migrate_segments(conn)
-    for table, columns in (("exams", _EXAM_COLUMNS), ("students", _STUDENT_COLUMNS)):
+    for table, columns in (("exams", _EXAM_COLUMNS), ("students", _STUDENT_COLUMNS), ("provas", _PROVA_COLUMNS)):
         existing = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
         for name, decl in columns.items():
             if name not in existing:

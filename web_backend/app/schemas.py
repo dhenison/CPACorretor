@@ -62,8 +62,18 @@ class SubjectiveIn(BaseModel):
     score: str | float | None = None     # None/vazio = apagar a nota subjetiva
 
 
+class ProvaSpacing(BaseModel):
+    """Espaçamento das folhas (em mm). Página 1 tem o cabeçalho; as demais só têm o conteúdo."""
+    p1_top: float = Field(default=12.7, ge=5, le=40)      # margem superior da página 1
+    p1_gap: float = Field(default=5.0, ge=0, le=30)       # espaço entre o cabeçalho e a 1ª questão
+    p1_bottom: float = Field(default=12.7, ge=5, le=40)   # margem inferior da página 1
+    pn_top: float = Field(default=12.7, ge=5, le=40)      # margem superior das demais páginas
+    pn_bottom: float = Field(default=12.7, ge=5, le=40)   # margem inferior das demais páginas
+
+
 class ProvaIn(BaseModel):
     """Prova montada no editor: campos do cabeçalho + conteúdo (HTML limpo no servidor)."""
+    spacing: ProvaSpacing = Field(default_factory=ProvaSpacing)
     teacher_name: str = Field(default="", max_length=80)
     class_label: str = Field(default="", max_length=80)
     subject: str = Field(default="", max_length=60)
