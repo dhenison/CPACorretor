@@ -16,6 +16,7 @@ from fastapi.responses import Response
 
 from ..config import CLOUD
 from ..database import SEGMENT_ORDER, get_db, now_iso, one, rows
+from ..reports.alunos_xlsx import build_alunos_xlsx
 from ..security import clean_text, require_pin
 
 router = APIRouter(prefix="/api/faces", tags=["Cadastro Facial"], dependencies=[Depends(require_pin)])
@@ -34,10 +35,25 @@ def require_admin(conn=Depends(get_db)):
     return conn
 
 
-def first_name_slug(full_name: str) -> str:
-    first = (full_name or "").strip().split(" ")[0] if full_name else ""
-    plain = unicodedata.normalize("NFKD", first).encode("ascii", "ignore").decode().lower()
-    return re.sub(r"[^a-z]", "", plain) or "aluno"
+# Partículas que não contam como nome (ex.: "João dos Santos" -> "joaosantos").
+_PARTICLES = {"de", "da", "do", "das", "dos", "e", "di", "du", "del", "van", "von"}
+
+
+def _slug_word(word: str) -> str:
+    plain = unicodedata.normalize("NFKD", word).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z]", "", plain)
+
+
+def name_slug(full_name: str) -> str:
+    """Primeiro + segundo nome, minúsculo, sem acento e sem espaço (de/da/dos... são pulados).
+
+    "Dhenison Carlos Souza Lima" -> "dhenisoncarlos"; "João dos Santos" -> "joaosantos"; "Bruno" -> "bruno".
+    """
+    words = [w for w in (_slug_word(x) for x in (full_name or "").split()) if w]
+    if not words:
+        return "aluno"
+    second = next((w for w in words[1:] if w not in _PARTICLES), "")
+    return words[0] + second
 
 
 def parse_birth(value: str) -> date:
@@ -59,8 +75,11 @@ def parse_birth(value: str) -> date:
 
 
 def face_code_for(conn, student_id: int, full_name: str, birth: date) -> str:
-    """primeiro nome + ddmmaaaa (ex.: dhenison10041988); repetido em outro aluno ganha _2, _3..."""
-    base = f"{first_name_slug(full_name)}{birth:%d%m%Y}"
+    """Código do aluno: primeiro + segundo nome + ddmmaaaa (ex.: dhenisoncarlos10041988).
+
+    Repetido em outro aluno ganha _2, _3...
+    """
+    base = f"{name_slug(full_name)}{birth:%d%m%Y}"
     taken = {r["face_code"] for r in rows(conn.execute(
         "SELECT face_code FROM students WHERE face_code LIKE ? AND id <> ?", (base + "%", student_id)))}
     if base not in taken:
@@ -208,11 +227,36 @@ def registros_resumo(conn=Depends(require_admin)):
     return {k: int(r.get(k) or 0) for k in ("total", "atuais", "sem_aluno", "bytes")}
 
 
+def refresh_codes(conn, class_id: int | None = None) -> None:
+    """Atualiza o código dos alunos que ainda estão no formato antigo (ex.: só o primeiro nome)."""
+    sql = "SELECT id, full_name, birth_date, face_code FROM students WHERE birth_date IS NOT NULL AND birth_date <> ''"
+    args: list = []
+    if class_id:
+        sql += " AND class_id = ?"
+        args.append(class_id)
+    for st in rows(conn.execute(sql + " ORDER BY id", args)):
+        try:
+            birth = date.fromisoformat(st["birth_date"])
+        except ValueError:
+            continue
+        base = f"{name_slug(st['full_name'])}{birth:%d%m%Y}"
+        current = st["face_code"] or ""
+        if current == base or re.fullmatch(re.escape(base) + r"_\d+", current):
+            continue
+        code = face_code_for(conn, st["id"], st["full_name"], birth)
+        conn.execute("UPDATE students SET face_code = ? WHERE id = ?", (code, st["id"]))
+
+
 @router.get("/manifest")
 def manifest(class_id: int | None = None, conn=Depends(require_admin)):
-    """Lista (sem imagens) das fotos atuais para montar o .zip: uma turma ou todas."""
+    """Lista (sem imagens) das fotos atuais para montar o .zip: uma turma ou todas.
+
+    code: código do aluno (primeiro + segundo nome + ddmmaaaa); a foto vai no .zip como <code>.jpg.
+    """
+    refresh_codes(conn, class_id)
     sql = ("SELECT p.id, p.file_name, p.student_name, p.birth_date, p.taken_at, p.size_bytes, "
-           "s.student_code, c.name AS class_name, c.segment AS class_segment "
+           "s.student_code, s.face_code AS code, s.full_name, c.id AS class_id, "
+           "c.name AS class_name, c.segment AS class_segment "
            "FROM student_photos p JOIN students s ON s.id = p.student_id JOIN classes c ON c.id = s.class_id "
            "WHERE p.is_current = 1")
     args: list = []
@@ -221,6 +265,44 @@ def manifest(class_id: int | None = None, conn=Depends(require_admin)):
         args.append(class_id)
     sql += f" ORDER BY {SEGMENT_ORDER}, c.name, p.student_name COLLATE NOCASE"
     return rows(conn.execute(sql, args))
+
+
+MAX_XLSX_CLOUD = 4_200_000     # a Vercel recusa respostas acima de 4,5 MB
+
+
+@router.get("/planilha")
+def planilha(class_id: int | None = None, conn=Depends(require_admin)):
+    """Planilha .xlsx: Nome Completo, Foto (dentro da célula) e Código do aluno. Uma turma ou todas."""
+    refresh_codes(conn, class_id)
+    sql = ("SELECT s.full_name, s.face_code AS code, s.birth_date, c.name AS class_name, "
+           "c.segment AS class_segment, COALESCE(p.thumb, p.photo) AS image "
+           "FROM students s JOIN classes c ON c.id = s.class_id "
+           "LEFT JOIN student_photos p ON p.student_id = s.id AND p.is_current = 1")
+    args: list = []
+    title = "Todas as turmas"
+    if class_id:
+        turma = one(conn.execute("SELECT name, segment FROM classes WHERE id = ?", (class_id,)))
+        if not turma:
+            raise HTTPException(404, "Turma não encontrada.")
+        title = f"Turma {turma['name']} ({turma['segment']})"
+        sql += " WHERE s.class_id = ?"
+        args.append(class_id)
+    sql += f" ORDER BY {SEGMENT_ORDER}, c.name, s.full_name COLLATE NOCASE"
+    data = rows(conn.execute(sql, args))
+    if not data:
+        raise HTTPException(404, "Nenhum aluno cadastrado nesta turma.")
+    for r in data:
+        r["image"] = bytes(r["image"]) if r["image"] else None
+        r["file_name"] = f"{r['code']}.jpg" if r["image"] and r["code"] else ""
+    content = build_alunos_xlsx(data, title)
+    if CLOUD and len(content) > MAX_XLSX_CLOUD:
+        raise HTTPException(413, "A planilha de todas as turmas ficou grande demais para baixar de uma vez. "
+                                 "Escolha uma turma ou use o botão do .zip (ele traz uma planilha por turma).")
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode())
+    name = f"alunos_{slug.strip('_').lower()}_{date.today():%Y-%m-%d}.xlsx"
+    return Response(content=content,
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.get("/photos/{photo_id}")

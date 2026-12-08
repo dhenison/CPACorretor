@@ -18,9 +18,15 @@ export function avatar(name, thumb, size = "md") {
 }
 
 /* ------------------------------ nomes ------------------------------ */
-export function firstNameSlug(fullName) {
-  const first = String(fullName || "").trim().split(/\s+/)[0] || "";
-  return first.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z]/g, "") || "aluno";
+const PARTICLES = new Set(["de", "da", "do", "das", "dos", "e", "di", "du", "del", "van", "von"]);
+const slugWord = (w) => w.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+
+/** Primeiro + segundo nome (igual ao servidor): "Dhenison Carlos Souza Lima" -> "dhenisoncarlos". */
+export function nameSlug(fullName) {
+  const words = String(fullName || "").split(/\s+/).map(slugWord).filter(Boolean);
+  if (!words.length) return "aluno";
+  const second = words.slice(1).find((w) => !PARTICLES.has(w)) || "";
+  return words[0] + second;
 }
 
 /** "2012-04-10" -> "10042012" */
@@ -37,7 +43,7 @@ export function brBirth(iso) {
 /** Prévia do nome do arquivo (o servidor confirma e resolve nomes repetidos com _2, _3...). */
 export function previewFileName(fullName, birthIso) {
   const d = ddmmyyyy(birthIso);
-  return d ? `${firstNameSlug(fullName)}${d}.jpg` : "";
+  return d ? `${nameSlug(fullName)}${d}.jpg` : "";
 }
 
 export function formatBytes(n) {

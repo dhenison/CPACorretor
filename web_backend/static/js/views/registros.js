@@ -1,5 +1,5 @@
 // Menu Registros (somente administrador): todas as fotos tiradas e download (.zip) por turma ou de todas.
-import { api, brDate, busy, button, clear, emptyState, h, handleError, icon, session, toast } from "../core.js";
+import { api, brDate, busy, button, clear, download, emptyState, h, handleError, icon, session, toast } from "../core.js";
 import { brBirth, createZip, formatBytes, saveBlob } from "../faces.js";
 
 const CONCURRENCY = 4;
@@ -18,39 +18,56 @@ async function fetchPhoto(id) {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-/** Baixa as fotos atuais (uma turma ou todas) num .zip, com uma pasta por turma e a planilha alunos.csv. */
-async function downloadZip(classObj, btn) {
+async function fetchSheet(classId) {
+  const res = await api(`/api/faces/planilha?class_id=${classId}`, { blob: true });
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/**
+ * Baixa um .zip com as fotos atuais (uma turma ou todas). Cada foto leva o código do aluno
+ * (ex.: dhenisoncarlos10041988.jpg) e cada turma traz a planilha alunos.xlsx (Nome Completo, Foto e Código).
+ */
+async function downloadZip(classObj, classes, btn) {
   const qs = classObj ? `?class_id=${classObj.id}` : "";
   const items = await api(`/api/faces/manifest${qs}`);
   if (!items.length) {
     toast("Ainda não há fotos para baixar.", "error");
     return;
   }
+  const folderOf = (segment, name) => (classObj ? "" : `${folderName(`${segment} - ${name}`)}/`);
+  const sheets = classObj ? [classObj] : classes.filter((c) => items.some((it) => it.class_id === c.id));
+  const total = items.length + sheets.length;
   const files = new Array(items.length);
   let done = 0;
-  const label = () => busy(btn, true, `Baixando ${done}/${items.length}...`);
+  const label = () => busy(btn, true, `Baixando ${done}/${total}...`);
   label();
   let cursor = 0;
   async function worker() {
     while (cursor < items.length) {
       const i = cursor++;
       const it = items[i];
-      const folder = classObj ? "" : `${folderName(`${it.class_segment} - ${it.class_name}`)}/`;
-      files[i] = { name: `${folder}${it.file_name}`, data: await fetchPhoto(it.id) };
+      const name = `${it.code || it.file_name.replace(/\.jpg$/i, "")}.jpg`;
+      files[i] = { name: `${folderOf(it.class_segment, it.class_name)}${name}`, data: await fetchPhoto(it.id) };
       done++;
       label();
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, worker));
-  const header = ["Segmento", "Turma", "Aluno", "Matrícula", "Data de nascimento", "Arquivo", "Foto tirada em"];
-  const lines = items.map((it) => [it.class_segment, it.class_name, it.student_name, it.student_code,
-    brBirth(it.birth_date), it.file_name, brDate(it.taken_at)].map(csvCell).join(";"));
-  files.push({ name: "alunos.csv", data: `﻿${header.join(";")}\r\n${lines.join("\r\n")}\r\n` });
+  for (const c of sheets) {
+    files.push({ name: `${folderOf(c.segment, c.name)}alunos.xlsx`, data: await fetchSheet(c.id) });
+    done++;
+    label();
+  }
+  const header = ["Segmento", "Turma", "Nome Completo", "Código do aluno", "Data de nascimento", "Arquivo da foto",
+    "Matrícula", "Foto tirada em"];
+  const lines = items.map((it) => [it.class_segment, it.class_name, it.full_name || it.student_name, it.code,
+    brBirth(it.birth_date), `${it.code}.jpg`, it.student_code, brDate(it.taken_at)].map(csvCell).join(";"));
+  files.push({ name: "alunos.csv", data: `\ufeff${header.join(";")}\r\n${lines.join("\r\n")}\r\n` });
   const zip = await createZip(files);
   const today = new Date().toISOString().slice(0, 10);
   const base = classObj ? `fotos_${folderName(classObj.name).replace(/\s+/g, "_")}` : "fotos_todas_as_turmas";
   saveBlob(zip, `${base}_${today}.zip`);
-  toast(`${items.length} foto(s) baixada(s).`);
+  toast(`${items.length} foto(s) e ${sheets.length} planilha(s) baixada(s).`);
 }
 
 export async function render(view) {
@@ -69,16 +86,29 @@ export async function render(view) {
     classes.map((c) => h("option", { value: c.id }, `${c.name} (${c.photo_count}/${c.student_count})`)));
   const histToggle = h("input", { type: "checkbox", id: "reg-history" });
   const zipBtn = button("Baixar todas as turmas (.zip)", { icon: "download", variant: "accent" });
+  const xlsxBtn = button("Planilha de todas as turmas (.xlsx)", { icon: "download" });
 
   const paintZipLabel = () => {
     const c = classes.find((x) => String(x.id) === selected);
     zipBtn._content = [icon("download"), c ? `Baixar ${c.name} (.zip)` : "Baixar todas as turmas (.zip)"];
     clear(zipBtn, ...zipBtn._content);
+    xlsxBtn._content = [icon("download"), c ? `Planilha ${c.name} (.xlsx)` : "Planilha de todas as turmas (.xlsx)"];
+    clear(xlsxBtn, ...xlsxBtn._content);
   };
+  xlsxBtn.addEventListener("click", async () => {
+    busy(xlsxBtn, true, "Gerando planilha...");
+    try {
+      await download(`/api/faces/planilha${selected ? `?class_id=${selected}` : ""}`, "alunos.xlsx");
+    } catch (err) {
+      handleError(err);
+    } finally {
+      busy(xlsxBtn, false);
+    }
+  });
   zipBtn.addEventListener("click", async () => {
     const c = classes.find((x) => String(x.id) === selected) || null;
     try {
-      await downloadZip(c, zipBtn);
+      await downloadZip(c, classes, zipBtn);
     } catch (err) {
       handleError(err);
     } finally {
@@ -156,10 +186,13 @@ export async function render(view) {
       h("div", { class: "reg-toolbar" },
         select,
         h("label", { class: "check", for: "reg-history" }, histToggle, "Mostrar fotos anteriores"),
+        xlsxBtn,
         zipBtn),
       h("p", { class: "muted small" },
-        "O .zip traz as fotos atuais com o nome de cada aluno (ex.: dhenison10041988.jpg), uma pasta por turma ",
-        "e a planilha alunos.csv. Nenhuma foto é apagada: as anteriores continuam guardadas no banco.")),
+        "A planilha .xlsx traz Nome Completo, Foto e Código do aluno (primeiro + segundo nome + data de nascimento, ",
+        "ex.: dhenisoncarlos10041988). O .zip traz a planilha e as fotos em tamanho original, cada uma com o ",
+        "código do aluno no nome do arquivo, uma pasta por turma. Nenhuma foto é apagada: as anteriores continuam ",
+        "guardadas no banco.")),
     h("div", { class: "mt" }, gallery));
   await load();
 }

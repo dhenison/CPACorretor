@@ -228,16 +228,47 @@ def test_cadastro_facial_local(client):
     r = client.post(f"/api/faces/students/{sid}/photo", headers=H, data={"birth_date": "1988-04-10"},
                     files={"photo": ("f.jpg", jpg, "image/jpeg"), "thumb": ("t.jpg", jpg, "image/jpeg")})
     assert r.status_code == 201, r.text
-    assert r.json()["file_name"] == "dhenison10041988.jpg" and r.json()["birth_date"] == "1988-04-10"
+    assert r.json()["file_name"] == "dhenisonteste10041988.jpg" and r.json()["birth_date"] == "1988-04-10"
     client.post(f"/api/faces/students/{sid}/photo", headers=H, data={"birth_date": "1988-04-10"},
                 files={"photo": ("f.jpg", jpg, "image/jpeg")})
     regs = client.get(f"/api/faces/registros?class_id={turma['id']}", headers=H).json()
     assert len(regs) == 2 and sum(p["is_current"] for p in regs) == 1
+    # Planilha .xlsx: Nome Completo, Foto (imagem na célula) e Código do aluno
+    sem_foto = client.post("/api/students", headers=H, json={"class_id": turma["id"],
+                                                             "full_name": "Zélia Sem Foto"}).json()["id"]
+    r = client.get(f"/api/faces/planilha?class_id={turma['id']}", headers=H)
+    assert r.status_code == 200 and "spreadsheetml" in r.headers["content-type"]
+    import io
+    from openpyxl import load_workbook
+    ws = load_workbook(io.BytesIO(r.content)).active
+    header = [c.value for c in ws[4]]
+    assert header[:4] == ["Nº", "Nome Completo", "Foto", "Código do aluno"]
+    linhas = {ws.cell(row=i, column=2).value: i for i in range(5, ws.max_row + 1)}
+    dh = linhas["Dhenison Teste"]
+    assert ws.cell(row=dh, column=4).value == "dhenisonteste10041988"
+    assert ws.cell(row=dh, column=7).value == "dhenisonteste10041988.jpg"
+    assert [img.anchor._from.row + 1 for img in ws._images] == [dh]
+    assert ws.cell(row=linhas["Zélia Sem Foto"], column=3).value == "Sem foto"
+    assert client.get("/api/faces/planilha", headers=H).status_code == 200
+    assert client.get("/api/faces/planilha").status_code == 401
+    client.delete(f"/api/students/{sem_foto}", headers=H)
+    man = client.get(f"/api/faces/manifest?class_id={turma['id']}", headers=H).json()
+    assert man[0]["code"] == "dhenisonteste10041988" and man[0]["full_name"] == "Dhenison Teste"
     # Aluno excluído: as fotos continuam guardadas
     assert client.delete(f"/api/students/{sid}", headers=H).status_code == 200
     orphans = client.get("/api/faces/registros?orphans=true", headers=H).json()
     assert len(orphans) == 2 and orphans[0]["student_name"] == "Dhenison Teste"
     assert client.get("/api/faces/manifest", headers=H).json() == []
+
+
+def test_codigo_do_aluno_nome_e_sobrenome():
+    from app.routers.faces import name_slug
+    assert name_slug("Dhenison Carlos") == "dhenisoncarlos"
+    assert name_slug("Dhenison Carlos Souza Lima") == "dhenisoncarlos"
+    assert name_slug("  Ana Clara de Souza ") == "anaclara"
+    assert name_slug("João dos Santos") == "joaosantos"
+    assert name_slug("Bruno") == "bruno"
+    assert name_slug("") == "aluno"
 
 
 def test_segmentos_infantil_e_fundamental_1(client):
