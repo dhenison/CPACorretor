@@ -21,12 +21,12 @@ export function avatar(name, thumb, size = "md") {
 const PARTICLES = new Set(["de", "da", "do", "das", "dos", "e", "di", "du", "del", "van", "von"]);
 const slugWord = (w) => w.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z]/g, "");
 
-/** Primeiro nome + último sobrenome (igual ao servidor): "Dhenison Carlos Souza Lima" -> "dhenisonlima". */
+/** Primeiro + segundo nome (igual ao servidor): "Dhenison Carlos Souza Lima" -> "dhenisoncarlos". */
 export function nameSlug(fullName) {
   const words = String(fullName || "").split(/\s+/).map(slugWord).filter(Boolean);
   if (!words.length) return "aluno";
-  const last = words.slice(1).reverse().find((w) => !PARTICLES.has(w)) || "";
-  return words[0] + last;
+  const second = words.slice(1).find((w) => !PARTICLES.has(w)) || "";
+  return words[0] + second;
 }
 
 /** "2012-04-10" -> "10042012" */

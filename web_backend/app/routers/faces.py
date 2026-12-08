@@ -35,7 +35,7 @@ def require_admin(conn=Depends(get_db)):
     return conn
 
 
-# Partículas que não contam como sobrenome (ex.: "Ana Clara de Souza" -> sobrenome "Souza").
+# Partículas que não contam como nome (ex.: "João dos Santos" -> "joaosantos").
 _PARTICLES = {"de", "da", "do", "das", "dos", "e", "di", "du", "del", "van", "von"}
 
 
@@ -45,15 +45,15 @@ def _slug_word(word: str) -> str:
 
 
 def name_slug(full_name: str) -> str:
-    """Primeiro nome + último sobrenome, minúsculo, sem acento e sem espaço.
+    """Primeiro + segundo nome, minúsculo, sem acento e sem espaço (de/da/dos... são pulados).
 
-    "Dhenison Carlos Souza Lima" -> "dhenisonlima"; "Ana Clara de Souza" -> "anasouza"; "Bruno" -> "bruno".
+    "Dhenison Carlos Souza Lima" -> "dhenisoncarlos"; "João dos Santos" -> "joaosantos"; "Bruno" -> "bruno".
     """
     words = [w for w in (_slug_word(x) for x in (full_name or "").split()) if w]
     if not words:
         return "aluno"
-    last = next((w for w in reversed(words[1:]) if w not in _PARTICLES), "")
-    return words[0] + last
+    second = next((w for w in words[1:] if w not in _PARTICLES), "")
+    return words[0] + second
 
 
 def parse_birth(value: str) -> date:
@@ -75,7 +75,7 @@ def parse_birth(value: str) -> date:
 
 
 def face_code_for(conn, student_id: int, full_name: str, birth: date) -> str:
-    """Código do aluno: nome + sobrenome + ddmmaaaa (ex.: dhenisoncarlos10041988).
+    """Código do aluno: primeiro + segundo nome + ddmmaaaa (ex.: dhenisoncarlos10041988).
 
     Repetido em outro aluno ganha _2, _3...
     """
@@ -251,7 +251,7 @@ def refresh_codes(conn, class_id: int | None = None) -> None:
 def manifest(class_id: int | None = None, conn=Depends(require_admin)):
     """Lista (sem imagens) das fotos atuais para montar o .zip: uma turma ou todas.
 
-    code: código do aluno (nome + sobrenome + ddmmaaaa); a foto vai no .zip como <code>.jpg.
+    code: código do aluno (primeiro + segundo nome + ddmmaaaa); a foto vai no .zip como <code>.jpg.
     """
     refresh_codes(conn, class_id)
     sql = ("SELECT p.id, p.file_name, p.student_name, p.birth_date, p.taken_at, p.size_bytes, "

@@ -264,8 +264,8 @@ def test_cadastro_facial_local(client):
 def test_codigo_do_aluno_nome_e_sobrenome():
     from app.routers.faces import name_slug
     assert name_slug("Dhenison Carlos") == "dhenisoncarlos"
-    assert name_slug("Dhenison Carlos Souza Lima") == "dhenisonlima"
-    assert name_slug("  Ana Clara de Souza ") == "anasouza"
+    assert name_slug("Dhenison Carlos Souza Lima") == "dhenisoncarlos"
+    assert name_slug("  Ana Clara de Souza ") == "anaclara"
     assert name_slug("João dos Santos") == "joaosantos"
     assert name_slug("Bruno") == "bruno"
     assert name_slug("") == "aluno"

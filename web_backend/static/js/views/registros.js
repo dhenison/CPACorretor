@@ -189,7 +189,7 @@ export async function render(view) {
         xlsxBtn,
         zipBtn),
       h("p", { class: "muted small" },
-        "A planilha .xlsx traz Nome Completo, Foto e Código do aluno (nome + sobrenome + data de nascimento, ",
+        "A planilha .xlsx traz Nome Completo, Foto e Código do aluno (primeiro + segundo nome + data de nascimento, ",
         "ex.: dhenisoncarlos10041988). O .zip traz a planilha e as fotos em tamanho original, cada uma com o ",
         "código do aluno no nome do arquivo, uma pasta por turma. Nenhuma foto é apagada: as anteriores continuam ",
         "guardadas no banco.")),
