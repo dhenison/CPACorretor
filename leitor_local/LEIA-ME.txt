@@ -1,0 +1,58 @@
+LEITOR LOCAL DE GABARITOS - CPA (Colégio Prof. Afonso)
+======================================================
+
+Correção automática dos cartões-resposta a partir de arquivos (PDF escaneado,
+JPG ou PNG), feita neste computador. As turmas, os alunos e os gabaritos vêm do
+sistema web CPA; as notas objetivas só sobem para o sistema web depois que você
+conferir as folhas.
+
+INSTALAR (uma vez em cada computador, precisa de internet)
+---------------------------------------------------------
+1. Mantenha esta pasta "leitor_local" dentro da pasta do sistema (cpacorretor):
+   o leitor usa o mesmo leitor óptico do sistema web (pasta web_backend).
+2. Dê um duplo clique em "Instalar Leitor CPA.bat".
+   Ele encontra (ou instala) o Python 3.12, cria o ambiente ".venv" e instala
+   as bibliotecas. Se preferir, pule este passo: o "Leitor CPA.bat" instala
+   sozinho na primeira vez.
+
+USAR NO DIA A DIA
+-----------------
+1. Duplo clique em "Leitor CPA.bat". O navegador abre em http://127.0.0.1:8765
+   (mantenha a janela preta aberta enquanto corrige).
+2. Conexão: informe o endereço do sistema web (ex.: https://seu-sistema.vercel.app),
+   seu e-mail e senha de professor. A senha não fica gravada; o leitor guarda só
+   a sessão. Para o servidor local da escola (modo PIN), abra "Usa o servidor
+   local da escola?" e digite o PIN.
+   O leitor baixa avaliações (gabaritos), turmas e alunos. Use "Atualizar dados
+   do sistema web" sempre que alterar algo no sistema.
+3. Nova correção: arraste o PDF com os cartões (cada página = um cartão).
+   A avaliação e o aluno são reconhecidos pelo QR Code de cada cartão.
+   Escolha a avaliação na lista apenas se os cartões estiverem sem QR Code legível.
+4. Conferir: o lote mostra cada folha como OK, Conferir (marcação fraca, dupla
+   ou duvidosa) ou Erro (aluno/avaliação não identificados). Abra a folha: a
+   imagem aparece com as bolhas destacadas (verde = certa, vermelha = errada,
+   tracejado azul = gabarito, laranja = conferir). Clique na bolha certa (na
+   imagem ou na lista) para corrigir. "Enter" marca como conferida e passa para
+   a próxima.
+   Dica: "Marcar as folhas OK como conferidas" confere de uma vez as que não
+   têm nenhum aviso.
+5. Enviar: "Enviar notas para o sistema web" manda só as folhas conferidas.
+   As notas aparecem em Provas Corrigidas (origem "leitor-local"). Se o aluno
+   já tinha nota naquela avaliação, ela é substituída (o leitor avisa antes).
+   Se você alterar uma folha depois de enviada, confira e envie de novo.
+6. "Planilha (.xlsx)" exporta as notas do lote.
+
+ONDE FICAM OS DADOS
+-------------------
+Pasta "dados" (dentro de leitor_local): cópia dos cadastros, imagens das folhas
+e correções. Ela não vai para o GitHub. Para liberar espaço, exclua os lotes já
+enviados pelo próprio leitor.
+
+O QUE O LEITOR FAZ A MAIS QUE O LEITOR DO SITE
+----------------------------------------------
+- Confere se os 4 marcadores dos cantos batem com a posição do QR Code. Se um
+  canto estiver encostado na sombra/mesa, estima esse canto pelos outros três.
+  (Sem isso, bolhas pintadas podiam ser tomadas como marcadores e a folha saía
+  com nota quase zero.)
+- Ajusta a posição de cada linha de bolhas (folha levemente curva na foto) e
+  usa um limite de marcação que acompanha a folha (caneta clara, lápis).

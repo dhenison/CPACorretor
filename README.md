@@ -47,6 +47,13 @@ O mesmo painel funciona de dois jeitos:
 
 Passo a passo completo em [`docs/NUVEM_SUPABASE_VERCEL.md`](docs/NUVEM_SUPABASE_VERCEL.md).
 
+## Leitor Local (correção por arquivos no computador)
+A pasta [`leitor_local/`](leitor_local/LEIA-ME.txt) tem a aplicação de correção em lote: o professor
+conecta ao sistema web, baixa gabaritos, turmas e alunos, lê os PDFs escaneados dos cartões-resposta
+neste computador, confere folha por folha e só então envia as notas objetivas para *Provas Corrigidas*.
+Duplo clique em `leitor_local/Leitor CPA.bat` (instala sozinho na primeira vez).
+Testes: `cd leitor_local && python -m pytest tests -q`.
+
 ## Próximas etapas
 Sincronizar o banco local com a nuvem quando houver internet, login do app Android na nuvem e aviso de atualização no app.
 

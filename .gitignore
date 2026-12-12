@@ -1,6 +1,7 @@
 # ---- Dados locais e segredos (NUNCA enviar) ----
 web_backend/cpa_gabarito.db*
 web_backend/cpa_config.json
+leitor_local/dados/
 *.keystore
 *.jks
 keystore/

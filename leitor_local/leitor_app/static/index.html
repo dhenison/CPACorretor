@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CPA · Leitor Local de Gabaritos</title>
+  <link rel="icon" href="/static/img/favicon.ico">
+  <link rel="stylesheet" href="/static/leitor.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#inicio">
+      <img src="/static/img/logo_cpa.png" alt="">
+      <span><strong>Leitor Local de Gabaritos</strong><small>Colégio Prof. Afonso · correção automática</small></span>
+    </a>
+    <div class="conn" id="conn">
+      <span class="dot" id="connDot"></span>
+      <span id="connText">Verificando…</span>
+    </div>
+    <div class="top-actions">
+      <button class="btn ghost-light" id="btnSync" type="button">Atualizar dados do sistema web</button>
+      <button class="btn light" id="btnConnect" type="button">Conexão</button>
+    </div>
+  </header>
+
+  <main id="view" class="container"></main>
+
+  <dialog id="dlgConnect">
+    <form method="dialog" id="formConnect" class="dlg">
+      <h2>Conectar ao sistema web</h2>
+      <p class="muted">O Leitor baixa as turmas, os alunos e os gabaritos já cadastrados e, depois da
+        sua conferência, envia as notas objetivas para o sistema web. A senha não fica gravada.</p>
+      <label>Endereço do sistema web
+        <input name="base_url" id="fUrl" placeholder="https://seu-sistema.vercel.app" required autocomplete="url">
+      </label>
+      <div id="cloudFields">
+        <label>E-mail do professor<input name="email" id="fEmail" type="email" autocomplete="username"></label>
+        <label>Senha<input name="password" type="password" autocomplete="current-password"></label>
+      </div>
+      <details>
+        <summary>Usa o servidor local da escola (PIN)?</summary>
+        <label>PIN do servidor<input name="pin" inputmode="numeric" autocomplete="off"></label>
+      </details>
+      <p class="error" id="connError" hidden></p>
+      <div class="dlg-actions">
+        <button class="btn" value="cancel" formnovalidate type="submit">Cancelar</button>
+        <button class="btn danger-ghost" id="btnDisconnect" type="button">Desconectar</button>
+        <button class="btn primary" id="btnDoConnect" value="ok" type="submit">Conectar e baixar dados</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/static/leitor.js"></script>
+</body>
+</html>

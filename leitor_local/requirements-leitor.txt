@@ -1,0 +1,10 @@
+# Leitor Local CPA (correção de cartões-resposta neste computador)
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+httpx>=0.27
+numpy>=1.26
+opencv-python-headless>=4.9
+pypdfium2>=4.30
+Pillow>=10.0
+openpyxl>=3.1
